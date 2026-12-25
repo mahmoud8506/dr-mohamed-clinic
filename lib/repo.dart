@@ -93,6 +93,11 @@ class AppRepo extends ChangeNotifier {
         );
       }
     }
+    final session = await _getSetting('doctor_session');
+    if (session != null && session.isNotEmpty) {
+      doctorIn = true;
+      staffRole = session == 'secretary' ? 'secretary' : 'doctor';
+    }
     doctorPassIsDefault = await _isDefaultDoctorPass();
     guestPhone = (await _getSetting('guest_phone')) ?? '';
     ready = true;
@@ -932,6 +937,7 @@ class AppRepo extends ChangeNotifier {
       if (stored == Db.hashPass(pass)) {
         doctorIn = true;
         staffRole = 'doctor';
+        await _setSetting('doctor_session', 'doctor');
         notifyListeners();
         return true;
       }
@@ -943,6 +949,7 @@ class AppRepo extends ChangeNotifier {
     if (person.passHash != Db.hashPass(pass)) return false;
     doctorIn = true;
     staffRole = person.role == 'doctor' ? 'doctor' : 'secretary';
+    await _setSetting('doctor_session', staffRole);
     notifyListeners();
     return true;
   }
@@ -966,9 +973,10 @@ class AppRepo extends ChangeNotifier {
     notifyListeners();
   }
 
-  void logoutDoctor() {
+  Future<void> logoutDoctor() async {
     doctorIn = false;
     staffRole = 'doctor';
+    await _setSetting('doctor_session', '');
     notifyListeners();
   }
 

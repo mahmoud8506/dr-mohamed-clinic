@@ -11,6 +11,7 @@ import 'theme.dart';
 import 'ui/booking.dart';
 import 'ui/common.dart';
 import 'ui/doctor.dart';
+import 'ui/login.dart';
 import 'ui/patient_home.dart';
 import 'ui/visits.dart';
 
@@ -46,8 +47,18 @@ class ClinicApp extends StatelessWidget {
   }
 }
 
-class RootPage extends StatelessWidget {
+class RootPage extends StatefulWidget {
   const RootPage({super.key});
+
+  @override
+  State<RootPage> createState() => _RootPageState();
+}
+
+class _RootPageState extends State<RootPage> {
+  /// Chosen «الدخول كزائرة» on this launch. A session (doctor or patient) is
+  /// remembered; a guest choice is not, so the entry screen comes back next
+  /// time and the clinic side stays reachable.
+  bool _guest = false;
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +92,9 @@ class RootPage extends StatelessWidget {
             body: Center(child: CircularProgressIndicator(color: Pal.green)),
           );
         }
-        return App.repo.doctorIn ? const DoctorShell() : const PatientShell();
+        if (App.repo.doctorIn) return const DoctorShell();
+        if (App.repo.patient != null || _guest) return const PatientShell();
+        return LoginPage(onGuest: () => setState(() => _guest = true));
       },
     );
   }
@@ -112,15 +125,6 @@ class PatientShell extends StatelessWidget {
           onTap: (i) => App.tab.value = i,
           title: titles[index],
           actions: [
-            IconButton(
-              tooltip: '',
-              splashRadius: 22,
-              icon: const Icon(Icons.lock_outline_rounded, size: 19, color: Pal.muted),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const DoctorLoginPage()),
-              ),
-            ),
             BellButton(
               badge: unread,
               onTap: () async {
