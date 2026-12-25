@@ -1673,6 +1673,130 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 
 
 /// Every visit of one patient, newest first, each with its price.
+
+/// Her login, on her page where the doctor can see and set it: the username
+/// (her mobile unless changed), whether the password is still the default one,
+/// a way to change both, and one tap to send them to her on WhatsApp.
+class _PatientLoginCard extends StatelessWidget {
+  const _PatientLoginCard({required this.phone, required this.name});
+  final String phone;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    // Listens to the repository, so setting a password shows here at once.
+    return AnimatedBuilder(
+      animation: repo,
+      builder: (context, _) {
+        final user = repo.usernameFor(phone);
+        final isDefault = repo.hasDefaultPass(phone);
+        return CardBox(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.key_rounded, size: 18, color: Pal.green),
+              const SizedBox(width: 8),
+              Text('بيانات الدخول', style: Txt.h3),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text('اسم المستخدم: $user', style: Txt.small),
+          const SizedBox(height: 2),
+          Text(
+            isDefault
+                ? 'كلمة المرور: ${repo.defaultPatientPass} (افتراضية - اطلب منها تغييرها)'
+                : 'كلمة المرور: تم تعيينها - لا تُعرض',
+            style: isDefault
+                ? const TextStyle(fontFamily: 'Cairo', fontSize: 12, color: Pal.amber, fontWeight: FontWeight.w700)
+                : Txt.tiny,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: GhostButton(
+                  label: 'إرسال البيانات واتساب',
+                  icon: Icons.chat_outlined,
+                  height: 42,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => WhatsAppPreviewPage(
+                        phone: phone,
+                        message: repo.credentialsMessage(phone, repo.clinic),
+                        subtitle: 'بيانات الدخول',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: GhostButton(
+                  label: 'تعديل البيانات',
+                  icon: Icons.edit_outlined,
+                  height: 42,
+                  onTap: () => _edit(context),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+        );
+      },
+    );
+  }
+
+  Future<void> _edit(BuildContext context) async {
+    final repo = App.repo;
+    final user = TextEditingController(text: repo.usernameFor(phone));
+    final pass = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('بيانات الدخول', style: Txt.h3),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const FieldLabel('اسم المستخدم'),
+              AppInput(controller: user, hint: 'رقم الموبايل'),
+              const SizedBox(height: 12),
+              const FieldLabel('كلمة مرور جديدة (اتركها فارغة لعدم التغيير)'),
+              AppInput(controller: pass, hint: '••••', obscure: true),
+              const SizedBox(height: 8),
+              Text('كلمة المرور بتتخزن مشفرة ومش هتظهر تاني.', style: Txt.tiny),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo', color: Pal.muted))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حفظ',
+                  style: TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w700))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await repo.setPatientLogin(phone,
+        username: user.text.trim().isEmpty ? null : user.text.trim(),
+        password: pass.text.trim().isEmpty ? null : pass.text.trim());
+    if (!context.mounted) return;
+    showToast(context, 'تم تحديث بيانات الدخول');
+  }
+}
+
 class PatientHistoryPage extends StatelessWidget {
   const PatientHistoryPage({super.key, required this.name, required this.phone});
 
@@ -1705,6 +1829,7 @@ class PatientHistoryPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _PatientLoginCard(phone: phone, name: name),
           Row(
             children: [
               Expanded(

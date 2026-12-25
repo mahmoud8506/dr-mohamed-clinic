@@ -117,6 +117,13 @@ class AppRepo extends ChangeNotifier {
   /// File number per phone, read from the patient records.
   Map<String, int> _fileNos = {};
 
+  /// Login per phone: the username and the stored hash, so the doctor can see
+  /// who has a login and whether the password is still the default one.
+  Map<String, Map<String, String>> _logins = {};
+
+  /// The password every patient starts with, until she changes it.
+  static const String defaultPatientPass = '1234';
+
   /// The phone a guest booked with, so "مواعيدي" works without an account.
   String guestPhone = '';
 
@@ -139,6 +146,7 @@ class AppRepo extends ChangeNotifier {
     await _repairSeededDefaults();
     await _loadBookings();
     await _loadFileNos();
+    await _loadLogins();
     await _repairBookingRefs();
     await _loadNotifications();
     final phone = await _getSetting('patient_phone');
@@ -332,6 +340,58 @@ class AppRepo extends ChangeNotifier {
     _fileNos = map;
   }
 
+  Future<void> _loadLogins() async {
+    final rows = await _db.query('patients', where: 'deleted = 0');
+    final map = <String, Map<String, String>>{};
+    for (final r in rows) {
+      final phone = (r['phone'] ?? '') as String;
+      if (phone.isEmpty) continue;
+      map[phone] = {
+        'username': (r['username'] ?? '') as String,
+        'pass': (r['pass_hash'] ?? '') as String,
+      };
+    }
+    _logins = map;
+  }
+
+  /// Her username: the mobile number unless the doctor changed it.
+  String usernameFor(String phone) {
+    final p = normalizePhone(phone);
+    final u = _logins[p]?['username'] ?? '';
+    return u.isEmpty ? prettyPhone(p) : u;
+  }
+
+  /// True while she still uses the password the clinic gave her.
+  bool hasDefaultPass(String phone) {
+    final h = _logins[normalizePhone(phone)]?['pass'] ?? '';
+    return h.isEmpty || h == Db.hashPass(defaultPatientPass);
+  }
+
+  /// The doctor setting her username and password. The password is stored
+  /// hashed and never read back.
+  Future<void> setPatientLogin(String phone, {String? username, String? password}) async {
+    final p = normalizePhone(phone);
+    if (p.isEmpty) return;
+    await ensurePatientRecord(name: '', phone: p);
+    final map = <String, Object?>{'updated_at': nowIso()};
+    if (username != null) map['username'] = username.trim();
+    if (password != null && password.isNotEmpty) map['pass_hash'] = Db.hashPass(password);
+    await _db.update('patients', map, where: 'phone = ? AND deleted = 0', whereArgs: [p]);
+    await _loadLogins();
+    notifyListeners();
+  }
+
+  /// The message the clinic sends her with her login.
+  String credentialsMessage(String phone, ClinicInfo c, {String pass = defaultPatientPass}) {
+    final p = normalizePhone(phone);
+    return 'أهلاً بك في ${c.name}\n\n'
+        'بيانات الدخول لتطبيق العيادة:\n'
+        'اسم المستخدم: ${prettyPhone(p)}\n'
+        'كلمة المرور: $pass\n\n'
+        'برجاء تغيير كلمة المرور بعد أول دخول من صفحة «حسابي».\n'
+        '${c.phone1}';
+  }
+
   /// Her file number, or null when the record does not exist yet.
   int? fileNoFor(String phone) => _fileNos[normalizePhone(phone)];
 
@@ -370,7 +430,10 @@ class AppRepo extends ChangeNotifier {
       'id': newId('pt'),
       'name': name.trim(),
       'phone': p,
-      'pass_hash': '',
+      // Every patient can log in from the start: her mobile, and the default
+      // password until she changes it.
+      'username': p,
+      'pass_hash': Db.hashPass(defaultPatientPass),
       'file_no': n,
       'created_at': nowIso(),
       'updated_at': nowIso(),
@@ -1470,6 +1533,7 @@ class AppRepo extends ChangeNotifier {
         'id': id,
         'name': name.trim(),
         'phone': p,
+        'username': p,
         'pass_hash': Db.hashPass(pass),
         'file_no': await _nextFileNo(),
         'created_at': nowIso(),
@@ -1478,6 +1542,7 @@ class AppRepo extends ChangeNotifier {
       });
     }
     await _loadFileNos();
+    await _loadLogins();
     patient = Patient(id: id, name: name.trim(), phone: p);
     await _setSetting('patient_phone', p);
     notifyListeners();
