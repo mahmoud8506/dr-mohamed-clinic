@@ -1793,6 +1793,7 @@ class AppRepo extends ChangeNotifier {
   bool syncing = false;
   Timer? _syncTimer;
   Timer? _syncPeriodic;
+  bool _syncQueued = false;
   bool _applyingRemote = false;
 
   /// This device's own token from the clinic server, kept on the device only.
@@ -1815,10 +1816,14 @@ class AppRepo extends ChangeNotifier {
     if (!_applyingRemote) _scheduleSync();
   }
 
+  /// A burst of writes becomes one push: the timer restarts on every change,
+  /// so the push goes out a few seconds after the last of them.
+  static const Duration _syncDebounce = Duration(seconds: 6);
+
   void _scheduleSync() {
     if (!syncEnabled || !ready) return;
     _syncTimer?.cancel();
-    _syncTimer = Timer(const Duration(seconds: 2), () => syncNow(silent: true));
+    _syncTimer = Timer(_syncDebounce, () => syncNow(silent: true));
   }
 
   Future<void> loadSyncSettings() async {
@@ -1975,7 +1980,12 @@ class AppRepo extends ChangeNotifier {
   /// changed elsewhere. Returns null on success, or a line for the screen that
   /// says what actually stopped it.
   Future<String?> syncNow({bool silent = false}) async {
-    if (syncing) return null;
+    if (syncing) {
+      // A change landed while a round was running: run again straight after,
+      // so nothing waits for the next timer or the next tap.
+      _syncQueued = true;
+      return null;
+    }
     if (!syncEnabled) return 'الجهاز مش متفعّل للمزامنة - اكتب كلمة سر المزامنة';
     syncing = true;
     syncError = '';
@@ -2077,6 +2087,10 @@ class AppRepo extends ChangeNotifier {
       _applyingRemote = true;
       notifyListeners();
       _applyingRemote = false;
+      if (_syncQueued) {
+        _syncQueued = false;
+        Timer(const Duration(seconds: 1), () => syncNow(silent: true));
+      }
     }
   }
 

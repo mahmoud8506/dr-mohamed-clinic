@@ -68,7 +68,7 @@ class RootPage extends StatefulWidget {
   State<RootPage> createState() => _RootPageState();
 }
 
-class _RootPageState extends State<RootPage> {
+class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
   /// Chosen «الدخول كزائرة» on this launch. A session (doctor or patient) is
   /// remembered; a guest choice is not, so the entry screen comes back next
   /// time and the clinic side stays reachable.
@@ -83,6 +83,25 @@ class _RootPageState extends State<RootPage> {
       if (nav == null) return;
       nav.push(MaterialPageRoute(builder: (_) => const BackupPage()));
     });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Coming back to the app is the moment to pick up what changed elsewhere -
+  /// a booking made on the web while the phone was in a pocket.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) App.repo.syncNow(silent: true);
   }
 
   @override
