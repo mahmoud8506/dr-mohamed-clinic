@@ -2137,10 +2137,11 @@ class AppRepo extends ChangeNotifier {
       final args = syncPushedAt.isEmpty ? null : [syncPushedAt];
       List<Map<String, Object?>> rows;
       if (t == 'settings') {
+        // Settings always go up in full: there are only a handful of rows, and
+        // a row written before the last push - the doctor's login hash, for
+        // instance - would otherwise never leave this device.
         final keys = _syncedSettings.map((_) => '?').join(', ');
-        rows = await _db.query('settings',
-            where: 'key IN ($keys)${where == null ? '' : ' AND $where'}',
-            whereArgs: [..._syncedSettings, ...(args ?? const [])]);
+        rows = await _db.query('settings', where: 'key IN ($keys)', whereArgs: [..._syncedSettings]);
       } else {
         rows = await _db.query(t, where: where, whereArgs: args);
       }
