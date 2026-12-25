@@ -1,9 +1,0 @@
-name = "clinic-sync"
-main = "worker.js"
-compatibility_date = "2026-01-01"
-
-# The database address is public; the token is not. It goes in as a secret:
-#   wrangler secret put TURSO_TOKEN
-#   wrangler secret put SYNC_KEY
-[vars]
-TURSO_URL = "libsql://clinic-abdelhafez-clinic.aws-eu-central-1.turso.io"

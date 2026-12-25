@@ -11,24 +11,19 @@
 والتطبيق بيتكلم مع الـWorker بمفتاح صغير (SYNC_KEY) الطبيب بيحطه مرة واحدة على
 كل جهاز من شاشة «مزامنة العيادة».
 
-## النشر
+## النشر (Vercel)
 
-```bash
-cd server
-npm i -g wrangler        # مرة واحدة
-wrangler login           # بحساب Cloudflare بتاع العيادة
-wrangler secret put TURSO_TOKEN   # التوكن من Turso
-wrangler secret put SYNC_KEY      # أي نص طويل عشوائي، ده اللي بيتحط في التطبيق
-wrangler deploy
-```
+الدالة في `server/vercel/api/sync.js`، وبتتحط في مشروع Vercel على المسار
+`api/sync.js` جنب صفحات المرضى. المتغيرات على Vercel:
+`TURSO_URL` و`TURSO_TOKEN` و`SYNC_KEY` (الملف `CONTRACT.md` فيه العقد كامل).
 
 بعد النشر:
 
-1. `curl https://clinic-sync.<account>.workers.dev/ping` بيرجع `{"ok":true,...}`.
-2. `curl -X POST -H "x-sync-key: <SYNC_KEY>" https://clinic-sync.<account>.workers.dev/init`
+1. `curl https://<project>.vercel.app/api/sync?action=ping` بيرجع `{"ok":true,...}`.
+2. `curl -X POST -H "x-sync-key: <SYNC_KEY>" "https://<project>.vercel.app/api/sync?action=init"`
    بينشئ الجداول في Turso (آمن يتنفذ أكثر من مرة).
-3. في التطبيق: إدارة العيادة ← مزامنة العيادة ← العنوان `…/sync` والمفتاح ←
-   «حفظ واختبار الاتصال». نفس الخطوة على جهاز السكرتيرة.
+3. في التطبيق: إدارة العيادة ← مزامنة العيادة ← العنوان `https://<project>.vercel.app/api/sync`
+   والمفتاح ← «حفظ واختبار الاتصال». نفس الخطوة على جهاز السكرتيرة.
 
 ## الشكل
 
@@ -61,5 +56,5 @@ wrangler deploy
 
 ## ملفات
 
-- `worker.js` — الـWorker كامل، من غير أي مكتبات.
-- `wrangler.toml` — الاسم والرابط العام؛ التوكن والمفتاح أسرار.
+- `vercel/api/sync.js` — الدالة كاملة، من غير أي مكتبات.
+- `CONTRACT.md` — العقد اللي بيتسلم للجهة اللي بتستضيف.

@@ -104,7 +104,7 @@ class _SyncPageState extends State<SyncPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const FieldLabel('عنوان المزامنة'),
-                    AppInput(controller: _url, hint: 'https://clinic-sync.workers.dev/sync'),
+                    AppInput(controller: _url, hint: 'https://…/api/sync'),
                     const SizedBox(height: 14),
                     const FieldLabel('مفتاح المزامنة'),
                     AppInput(controller: _key, hint: '••••••', obscure: true),
