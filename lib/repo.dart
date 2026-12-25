@@ -448,9 +448,12 @@ class AppRepo extends ChangeNotifier {
     // those who have arrived and whose time has come, in the order they
     // arrived. A woman who came early waits below them until her hour, and
     // whoever has not arrived at all follows by appointment time.
+    final today = dayKey(DateTime.now());
     int rank(Booking x) {
       if (x.status == stInRoom) return 0;
-      if (x.status == stArrived) return timeHasCome(x) ? 1 : 2;
+      // On another day's list there is no "her hour has not come": whoever is
+      // marked arrived is simply in arrival order.
+      if (x.status == stArrived) return (day != today || timeHasCome(x)) ? 1 : 2;
       if (x.status == stCompleted) return 4;
       return 3;
     }
@@ -560,6 +563,13 @@ class AppRepo extends ChangeNotifier {
   /// manual order first, then arrival order.
   List<Booking> get todayQueue => bookingsOn(dayKey(DateTime.now()))
       .where((x) => x.status == stArrived && timeHasCome(x))
+      .toList();
+
+  /// Everyone physically in the clinic on a given day, in the order they will
+  /// be seen. Used for the queue number, so a woman who is here always has one
+  /// - whether or not her hour has come, and on any day's list.
+  List<Booking> queueOn(String day) => bookingsOn(day)
+      .where((x) => x.status == stInRoom || x.status == stArrived)
       .toList();
 
   /// The doctor moving a woman up or down among those already in the clinic.

@@ -570,9 +570,10 @@ class _WhatsAppPreviewPageState extends State<WhatsAppPreviewPage> {
   }
 }
 
-/// «دور ٢» - where she stands among the women already in the clinic.
+/// «دور ٢» - where she stands among the women already in the clinic. Taken
+/// from her own day's queue, so a woman who is here always has a number.
 String _queuePlace(Booking b) {
-  final q = App.repo.todayQueue;
+  final q = App.repo.queueOn(b.day);
   final i = q.indexWhere((x) => x.id == b.id);
   return i < 0 ? '' : 'دور ${arNum(i + 1)}';
 }
@@ -585,6 +586,27 @@ class DoctorAgendaPage extends StatefulWidget {
 
 class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
   late String _day = dayKey(DateTime.now());
+
+  /// The state a card is showing while its write is still in flight, so a tap
+  /// answers in the same frame instead of after the database.
+  final Map<String, String> _pending = {};
+
+  /// Flip the chip now, write behind it, and put it back if the write fails.
+  Future<void> _changeState(
+      Booking b, String status, Future<void> Function() write, String done) async {
+    setState(() => _pending[b.id] = status);
+    try {
+      await write();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _pending.remove(b.id));
+      showToast(context, 'تعذر الحفظ - رجعنا الحالة زي ما كانت');
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _pending.remove(b.id));
+    showToast(context, done);
+  }
 
   /// The queue moves with the clock: a woman who came early takes her turn the
   /// moment her hour comes, without anyone having to tap the screen.
@@ -753,7 +775,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                               'وصلت ${clockOfIso(b.arrivedAt)}',
                               if (repo.waitingForHerTime(b)) 'ميعادها لسه ما جاء',
                               if (repo.arrivedLate(b)) 'وصلت متأخرة - آخر الدور',
-                              if (b.status == stArrived) _queuePlace(b),
+                              if (b.status == stArrived || b.status == stInRoom) _queuePlace(b),
                             ].join(' - '),
                             style: repo.waitingForHerTime(b) || repo.arrivedLate(b)
                                 ? const TextStyle(
@@ -763,7 +785,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                       ],
                     ),
                   ),
-                  StatusChip(status: b.status, small: true),
+                  StatusChip(status: _pending[b.id] ?? b.status, small: true),
                   const SizedBox(width: 8),
                   PopupMenuButton<String>(
                     icon: const Icon(Icons.more_vert_rounded, size: 20, color: Pal.muted),
@@ -774,13 +796,9 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                         if (!context.mounted) return;
                         await showVisitEditSheet(context, b);
                       } else if (v == 'arrived') {
-                        await repo.markArrived(b);
-                        if (!context.mounted) return;
-                        showToast(context, 'تم تسجيل وصول المريضة');
+                        await _changeState(b, stArrived, () => repo.markArrived(b), 'تم تسجيل وصول المريضة');
                       } else if (v == 'done') {
-                        await repo.completeBooking(b);
-                        if (!context.mounted) return;
-                        showToast(context, 'تم تسجيل الزيارة');
+                        await _changeState(b, stCompleted, () => repo.completeBooking(b), 'تم تسجيل الزيارة');
                       } else if (v == 'remind') {
                         if (!context.mounted) return;
                         Navigator.push(
@@ -799,9 +817,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                         if (!context.mounted) return;
                         showToast(context, moved ? 'تم تغيير الدور' : 'مفيش تغيير - هي في أول الدور أو آخره');
                       } else if (v == 'inroom') {
-                        await repo.markInRoom(b);
-                        if (!context.mounted) return;
-                        showToast(context, 'تم تسجيل دخولها حجرة الكشف');
+                        await _changeState(b, stInRoom, () => repo.markInRoom(b), 'تم تسجيل دخولها حجرة الكشف');
                       } else if (v == 'call') {
                         await launchUrl(Uri.parse('tel:${prettyPhone(b.patientPhone)}'));
                       } else if (v == 'cancel') {
