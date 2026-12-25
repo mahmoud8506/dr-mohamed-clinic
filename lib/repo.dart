@@ -1841,14 +1841,14 @@ class AppRepo extends ChangeNotifier {
           return ImportResult.failed('الملف ده مش نسخة من تطبيق العيادة - ناقصه بيانات.');
         }
       }
-      final version = firstIntValue(await probe.rawQuery('PRAGMA user_version')) ?? 0;
+      final version = _firstInt(await probe.rawQuery('PRAGMA user_version')) ?? 0;
       if (version > Db.schemaVersion) {
         return ImportResult.failed('النسخة دي من إصدار أحدث من التطبيق. حدّث التطبيق الأول ثم استوردها.');
       }
-      final patients = firstIntValue(await probe.rawQuery('SELECT count(*) FROM patients WHERE deleted = 0')) ?? 0;
-      final bookings = firstIntValue(await probe.rawQuery('SELECT count(*) FROM bookings')) ?? 0;
+      final patients = _firstInt(await probe.rawQuery('SELECT count(*) FROM patients WHERE deleted = 0')) ?? 0;
+      final bookings = _firstInt(await probe.rawQuery('SELECT count(*) FROM bookings')) ?? 0;
       final visits =
-          firstIntValue(await probe.rawQuery("SELECT count(*) FROM bookings WHERE status = 'completed'")) ?? 0;
+          _firstInt(await probe.rawQuery("SELECT count(*) FROM bookings WHERE status = 'completed'")) ?? 0;
       await probe.close();
       probe = null;
 
@@ -1905,6 +1905,15 @@ class AppRepo extends ChangeNotifier {
         } catch (_) {}
       }
     }
+  }
+
+  /// The first cell of a one-row count, as an int, whatever SQLite hands back.
+  int? _firstInt(List<Map<String, Object?>> rows) {
+    if (rows.isEmpty) return null;
+    final value = rows.first.values.first;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse('${value ?? ''}');
   }
 
   Future<void> _reloadAfterImport() async {

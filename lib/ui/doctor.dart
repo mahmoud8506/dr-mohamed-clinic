@@ -3440,7 +3440,7 @@ class _WhatsAppTemplatePageState extends State<WhatsAppTemplatePage> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final token in Repo.waTokens) _chip(token, token),
+                    for (final token in AppRepo.waTokens) _chip(token, token),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -3533,7 +3533,7 @@ class _WhatsAppTemplatePageState extends State<WhatsAppTemplatePage> {
           TextButton(
             onPressed: () {
               setState(() {
-                _active.text = _tab == 0 ? Repo.defaultWaConfirm : Repo.defaultWaReminder;
+                _active.text = _tab == 0 ? AppRepo.defaultWaConfirm : AppRepo.defaultWaReminder;
               });
             },
             child: const Text('رجوع للنص الأصلي',
