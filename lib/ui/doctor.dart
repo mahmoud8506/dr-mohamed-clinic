@@ -153,9 +153,9 @@ class _DoctorShellState extends State<DoctorShell> {
             no: 'رجوع',
           );
           if (!ok) return;
-          repo.logoutDoctor();
-          if (!context.mounted) return;
-          await leaveApp(context);
+          // The session ends and the app goes to the login screen - it does
+          // not close, and it does not drop to the patient side.
+          await repo.logoutDoctor();
         },
       ),
       child: sec

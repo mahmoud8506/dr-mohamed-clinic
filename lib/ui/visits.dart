@@ -595,7 +595,7 @@ class _AccountPageState extends State<AccountPage> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'كلمة المرور بتاعتك لسه ${repo.defaultPatientPass} الافتراضية. غيّريها الآن عشان محدش يدخل حسابك.',
+                            'كلمة المرور بتاعتك لسه ${repo.defaultPass} الافتراضية. غيّريها الآن عشان محدش يدخل حسابك.',
                             style: const TextStyle(fontFamily: 'Cairo', fontSize: 12.5, color: Pal.amber, height: 1.5),
                           ),
                         ),
@@ -624,9 +624,8 @@ class _AccountPageState extends State<AccountPage> {
                       no: 'رجوع',
                     );
                     if (!ok) return;
+                    // Back to the login screen with the session cleared.
                     await repo.logoutPatient();
-                    if (!context.mounted) return;
-                    await leaveApp(context);
                   },
                 ),
               ],

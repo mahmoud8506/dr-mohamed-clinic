@@ -111,6 +111,16 @@ class _RootPageState extends State<RootPage> {
           _openBackupIfAsked();
           return const DoctorShell();
         }
+        // A sign-out always lands on the login screen, whatever was open
+        // before it - the doctor's session, the secretary's, or a patient's.
+        if (App.repo.signedOut) {
+          return LoginPage(
+            onGuest: () {
+              App.repo.signedOut = false;
+              setState(() => _guest = true);
+            },
+          );
+        }
         if (App.repo.patient != null || _guest) return const PatientShell();
         return LoginPage(onGuest: () => setState(() => _guest = true));
       },

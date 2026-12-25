@@ -124,6 +124,9 @@ class AppRepo extends ChangeNotifier {
   /// The password every patient starts with, until she changes it.
   static const String defaultPatientPass = '1234';
 
+  /// The same value for the screens, which hold the repository instance.
+  String get defaultPass => defaultPatientPass;
+
   /// The phone a guest booked with, so "مواعيدي" works without an account.
   String guestPhone = '';
 
@@ -1685,6 +1688,7 @@ class AppRepo extends ChangeNotifier {
     await _loadFileNos();
     await _loadLogins();
     patient = Patient(id: id, name: name.trim(), phone: p);
+    signedOut = false;
     await _setSetting('patient_phone', p);
     notifyListeners();
     return null;
@@ -1702,6 +1706,7 @@ class AppRepo extends ChangeNotifier {
     final okPass = storedText.isNotEmpty ? storedText == pass.trim() : storedHash == Db.hashPass(pass.trim());
     if (!okPass) return 'كلمة السر غير صحيحة';
     patient = Patient(id: rows.first['id'] as String, name: (rows.first['name'] ?? '') as String, phone: p);
+    signedOut = false;
     await _setSetting('patient_phone', p);
     notifyListeners();
     return null;
@@ -1710,6 +1715,7 @@ class AppRepo extends ChangeNotifier {
   Future<void> logoutPatient() async {
     final was = patient;
     patient = null;
+    signedOut = true;
     if (was != null) {
       // The visits on screen belong to the account: drop the remembered phone
       // so nothing of them stays visible after the session ends.
@@ -1739,6 +1745,7 @@ class AppRepo extends ChangeNotifier {
       if (stored == Db.hashPass(pass)) {
         doctorIn = true;
         staffRole = 'doctor';
+        signedOut = false;
         await _setSetting('doctor_session', 'doctor');
         notifyListeners();
         return true;
@@ -1751,6 +1758,7 @@ class AppRepo extends ChangeNotifier {
     if (person.passHash != Db.hashPass(pass)) return false;
     doctorIn = true;
     staffRole = person.role == 'doctor' ? 'doctor' : 'secretary';
+    signedOut = false;
     await _setSetting('doctor_session', staffRole);
     notifyListeners();
     return true;
@@ -1798,11 +1806,16 @@ class AppRepo extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Set the moment anyone signs out, so the app lands on the login screen
+  /// and not on the patient home. Cleared by the next sign-in.
+  bool signedOut = false;
+
   Future<void> logoutDoctor() async {
     // The screen leaves at once; the stored session is cleared in the same
     // breath, but never held longer than a blink so exit feels immediate.
     doctorIn = false;
     staffRole = 'doctor';
+    signedOut = true;
     notifyListeners();
     await Future.any<void>([
       _setSetting('doctor_session', ''),
