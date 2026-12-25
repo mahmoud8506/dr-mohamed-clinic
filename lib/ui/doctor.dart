@@ -387,11 +387,32 @@ class _QuickSearchDialogState extends State<_QuickSearchDialog> {
   }
 }
 
-class DoctorRequestsPage extends StatelessWidget {
+class DoctorRequestsPage extends StatefulWidget {
   const DoctorRequestsPage({super.key});
 
   @override
+  State<DoctorRequestsPage> createState() => _DoctorRequestsPageState();
+}
+
+class _DoctorRequestsPageState extends State<DoctorRequestsPage> {
+  @override
+  void initState() {
+    super.initState();
+    // A request made from her phone should appear here without leaving the tab.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && App.repo.syncEnabled) App.repo.syncNow(silent: true);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: App.repo,
+      builder: (context, _) => _body(context),
+    );
+  }
+
+  Widget _body(BuildContext context) {
     final repo = App.repo;
     final stats = repo.doctorStats;
     final requests = repo.pendingRequests;
@@ -935,6 +956,11 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
     _tick = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
     });
+    // Opening the screen is the moment to ask what changed elsewhere: a booking
+    // made from her phone should be here without anyone tapping refresh.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && App.repo.syncEnabled) App.repo.syncNow(silent: true);
+    });
   }
 
   @override
@@ -945,6 +971,16 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
 
   @override
   Widget build(BuildContext context) {
+    // A booking that arrives from the patient side lands in the repository and
+    // notifies; without this the screen kept showing what it was painted with
+    // until he left it and came back.
+    return AnimatedBuilder(
+      animation: App.repo,
+      builder: (context, _) => _body(context),
+    );
+  }
+
+  Widget _body(BuildContext context) {
     final repo = App.repo;
     final list = repo.bookingsOn(_day);
     // The queue numbers are computed here, from the list on screen and the
@@ -962,7 +998,10 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
       children: [
         Text('${dayLabel(parseDay(_day))}${closed ? ' - يوم مغلق' : ''}', style: Txt.h3),
         const SizedBox(height: 14),
-        DayStrip(selected: _day, durationMin: 20, onPick: (d) => setState(() => _day = d)),
+        DayStrip(selected: _day, durationMin: 20, onPick: (d) {
+            setState(() => _day = d);
+            if (App.repo.syncEnabled) App.repo.syncNow(silent: true);
+          }),
         const SizedBox(height: 16),
         Row(
           children: [
