@@ -1,0 +1,36 @@
+name: web
+
+# Web only: no APK, no release. The same steps the main build uses for the
+# browser, so the published app and the phone app come from one source.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Packages
+        run: flutter pub get
+
+      - name: SQLite for the browser
+        run: dart run sqflite_common_ffi_web:setup
+
+      - name: Build web
+        run: >-
+          flutter build web --release
+          --dart-define=SYNC_URL=https://clinic-msabdelhafez.vercel.app/api/sync
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: build/web
