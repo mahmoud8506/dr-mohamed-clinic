@@ -496,6 +496,8 @@ class ClinicInfo {
     this.hoursText = 'من السبت إلى الأربعاء، من ٣ عصراً إلى ٨ مساءً. الخميس والجمعة مغلقان.',
     this.whatsapp = '01117931025',
     this.appUrl = 'https://mahmoud8506.github.io/dr-mohamed-clinic/',
+    this.waConfirm = '',
+    this.waReminder = '',
   });
 
   String name;
@@ -512,6 +514,11 @@ class ClinicInfo {
   /// The address the entrance QR code opens: the web app on her phone.
   String appUrl;
 
+  /// The clinic's own WhatsApp wording. Empty means the app's default text, so
+  /// a clinic that never opened the screen sends exactly what it always sent.
+  String waConfirm;
+  String waReminder;
+
   Map<String, Object?> toJson() => {
         'name': name,
         'doctor': doctor,
@@ -524,6 +531,8 @@ class ClinicInfo {
         'hours_text': hoursText,
         'whatsapp': whatsapp,
         'app_url': appUrl,
+        'wa_confirm': waConfirm,
+        'wa_reminder': waReminder,
       };
 
   factory ClinicInfo.fromJson(Map<String, Object?> j) => ClinicInfo(
@@ -538,6 +547,8 @@ class ClinicInfo {
         hoursText: (j['hours_text'] ?? '') as String,
         whatsapp: (j['whatsapp'] ?? '') as String,
         appUrl: (j['app_url'] ?? 'https://mahmoud8506.github.io/dr-mohamed-clinic/') as String,
+        waConfirm: (j['wa_confirm'] ?? '') as String,
+        waReminder: (j['wa_reminder'] ?? '') as String,
       );
 }
 

@@ -1414,9 +1414,16 @@ class AppRepo extends ChangeNotifier {
 
   /// A reminder for the day before: short, with the day, the time and the
   /// reference so she can find it.
-  String reminderMessage(Booking b, ClinicInfo c) =>
-      'تذكير من ${c.name}\nموعدك ${dayLabel(parseDay(b.day))} الساعة ${timeLabel(b.time)}.\n'
-      'رقم الحجز ${b.ref}.\nلو محتاجة تعدلي أو تلغي، كلمينا على ${c.phone1}.';
+  String reminderMessage(Booking b, ClinicInfo c) => renderWhatsApp(
+        waReminderTemplate,
+        c,
+        name: b.patientName,
+        day: dayLabel(parseDay(b.day)),
+        time: timeLabel(b.time),
+        visitType: b.visitTypeName,
+        ref: b.ref,
+        phone: b.patientPhone,
+      );
 
   /// Bookings whose day has passed and were never marked arrived or completed.
   /// Derived, so nobody has to remember to mark a no-show.
@@ -2469,10 +2476,65 @@ class AppRepo extends ChangeNotifier {
     return {'today': todays, 'pending': pending, 'week': week, 'income': income};
   }
 
-  String whatsappMessage(Booking b, ClinicInfo c) {
-    final date = dayLabel(parseDay(b.day));
-    final time = b.time.isEmpty ? 'قائمة انتظار' : timeLabel(b.time);
-    final p = normalizePhone(b.patientPhone);
+  /// The text the clinic sends, word for word, until he edits it.
+  static const String defaultWaConfirm = 'مرحباً {الاسم}،\n'
+      'تم تأكيد موعدك في {العيادة}\n\n'
+      'اليوم: {اليوم}\n'
+      'الساعة: {الساعة}\n'
+      'الزيارة: {الزيارة}\n'
+      'رقم الحجز: {رقم الحجز}\n\n'
+      '{بيانات الدخول}'
+      'العنوان: {العنوان}\n\n'
+      'للتعديل أو الإلغاء تواصل معنا على {تليفون}\n'
+      '{الطبيب}';
+
+  static const String defaultWaReminder = 'تذكير من {العيادة}\n'
+      'موعدك {اليوم} الساعة {الساعة}.\n'
+      'رقم الحجز {رقم الحجز}.\n'
+      'لو محتاجة تعدلي أو تلغي، كلمينا على {تليفون}.';
+
+  /// The placeholders, in the order the chips show them. `{بيانات الدخول}` is
+  /// the one block that is built from the patient's account rather than a word.
+  static const List<String> waTokens = [
+    '{الاسم}',
+    '{اليوم}',
+    '{الساعة}',
+    '{الزيارة}',
+    '{رقم الحجز}',
+    '{العيادة}',
+    '{الطبيب}',
+    '{العنوان}',
+    '{تليفون}',
+    '{بيانات الدخول}',
+    '{رابط مواعيدي}',
+    '{رابط الموقع}',
+    '{رابط الاتصال}',
+  ];
+
+  String get waConfirmTemplate =>
+      clinic.waConfirm.trim().isEmpty ? defaultWaConfirm : clinic.waConfirm;
+  String get waReminderTemplate =>
+      clinic.waReminder.trim().isEmpty ? defaultWaReminder : clinic.waReminder;
+
+  Future<void> saveWaTemplates(String confirm, String reminder) async {
+    clinic.waConfirm = confirm.trim();
+    clinic.waReminder = reminder.trim();
+    await saveClinic(clinic);
+  }
+
+  /// One message, built from the clinic's template. Every placeholder is filled
+  /// here, so the confirmation and the reminder cannot drift apart.
+  String renderWhatsApp(
+    String template,
+    ClinicInfo c, {
+    required String name,
+    required String day,
+    required String time,
+    required String visitType,
+    required String ref,
+    required String phone,
+  }) {
+    final p = normalizePhone(phone);
     // The confirmation is also the moment she learns how to get into the app.
     // A woman who set her own password is told to use it; her password is
     // never written into a message, because the clinic does not know it.
@@ -2486,17 +2548,37 @@ class AppRepo extends ChangeNotifier {
                 'اسم المستخدم: ${usernameFor(p)}\n'
                 'كلمة المرور: $pass\n'
                 '${pass == defaultPatientPass ? 'برجاء تغيير كلمة المرور بعد أول دخول من صفحة «حسابي».\n' : ''}\n';
-    return 'مرحباً ${b.patientName}،\n'
-        'تم تأكيد موعدك في ${c.name}\n\n'
-        'اليوم: $date\n'
-        'الساعة: $time\n'
-        'الزيارة: ${b.visitTypeName}\n'
-        'رقم الحجز: ${b.ref}\n\n'
-        '$login'
-        'العنوان: ${c.address}\n\n'
-        'للتعديل أو الإلغاء تواصل معنا على ${c.phone2}\n'
-        '${c.doctor}';
+    var out = template
+        .replaceAll('{الاسم}', name)
+        .replaceAll('{اليوم}', day)
+        .replaceAll('{الساعة}', time)
+        .replaceAll('{الزيارة}', visitType)
+        .replaceAll('{رقم الحجز}', ref)
+        .replaceAll('{العيادة}', c.name)
+        .replaceAll('{الطبيب}', c.doctor)
+        .replaceAll('{العنوان}', c.address)
+        .replaceAll('{تليفون}', c.phone1)
+        .replaceAll('{بيانات الدخول}', login)
+        // Real links, built from the clinic's own data, so what she taps works.
+        .replaceAll('{رابط مواعيدي}', c.appUrl)
+        .replaceAll('{رابط الموقع}', c.mapUrl)
+        .replaceAll('{رابط الاتصال}', 'https://wa.me/${normalizePhone(c.whatsapp)}');
+    // An empty block leaves an empty line behind: close it up rather than send
+    // a message with a hole in it.
+    out = out.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+    return out;
   }
+
+  String whatsappMessage(Booking b, ClinicInfo c) => renderWhatsApp(
+        waConfirmTemplate,
+        c,
+        name: b.patientName,
+        day: dayLabel(parseDay(b.day)),
+        time: b.time.isEmpty ? 'قائمة انتظار' : timeLabel(b.time),
+        visitType: b.visitTypeName,
+        ref: b.ref,
+        phone: b.patientPhone,
+      );
 }
 
 /// What a restore did, or why it refused to touch anything.

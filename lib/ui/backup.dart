@@ -86,8 +86,8 @@ class _BackupPageState extends State<BackupPage> {
     if (!ok) return;
     if (!mounted) return;
     final picked = await FilePicker.pickFiles(type: FileType.any);
-    if (picked.isEmpty) return;
-    final path = picked.first.path;
+    if (picked == null || picked.files.isEmpty) return;
+    final path = picked.files.first.path;
     if (path == null || path.isEmpty) {
       if (mounted) showToast(context, 'تعذر قراءة الملف. جرّب تختاره تاني.');
       return;

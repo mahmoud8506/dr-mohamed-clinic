@@ -1267,6 +1267,12 @@ class _DoctorAdminPageState extends State<DoctorAdminPage> {
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ClinicDataAdminPage())),
         ),
         _AdminTile(
+          icon: Icons.chat_bubble_outline_rounded,
+          title: 'رسالة الواتس',
+          subtitle: 'نص التأكيد والتذكير - تعدله زي ما تحب',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WhatsAppTemplatePage())),
+        ),
+        _AdminTile(
           icon: Icons.tv_rounded,
           title: 'شاشة الاستقبال',
           subtitle: 'تابلت يعرض الدور الحالي واللي بعده',
@@ -3269,6 +3275,277 @@ class _OpenSwitchState extends State<_OpenSwitch> {
           if (mounted) setState(() => _local = null);
         });
       },
+    );
+  }
+}
+
+/// The clinic's own WhatsApp wording. Two messages, one screen: the
+/// confirmation he sends when he accepts, and the reminder he sends before the
+/// appointment. What is on this screen is what leaves the phone - the same
+/// template renders the preview, the test message and the real one.
+class WhatsAppTemplatePage extends StatefulWidget {
+  const WhatsAppTemplatePage({super.key});
+
+  @override
+  State<WhatsAppTemplatePage> createState() => _WhatsAppTemplatePageState();
+}
+
+class _WhatsAppTemplatePageState extends State<WhatsAppTemplatePage> {
+  late final TextEditingController _confirm = TextEditingController(text: App.repo.waConfirmTemplate);
+  late final TextEditingController _reminder = TextEditingController(text: App.repo.waReminderTemplate);
+  int _tab = 0;
+  bool _busy = false;
+
+  static const List<String> _emojis = [
+    '🌸', '🌷', '💐', '🌹', '✨', '💚', '❤️', '✅',
+    '📅', '🕐', '⏰', '📍', '🏥', '🩺', '📞', '💬',
+  ];
+
+  TextEditingController get _active => _tab == 0 ? _confirm : _reminder;
+
+  @override
+  void dispose() {
+    _confirm.dispose();
+    _reminder.dispose();
+    super.dispose();
+  }
+
+  void _insert(String token) {
+    final c = _active;
+    final text = c.text;
+    final sel = c.selection;
+    final start = sel.start >= 0 && sel.start <= text.length ? sel.start : text.length;
+    final end = sel.end >= 0 && sel.end <= text.length ? sel.end : start;
+    final next = text.replaceRange(start, end, token);
+    c.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: start + token.length),
+    );
+    setState(() {});
+  }
+
+  /// The preview is the message itself, filled with a sample patient. The login
+  /// block is the one part that holds a real patient's password, so in the
+  /// preview it is named rather than shown.
+  String get _preview {
+    final template = _active.text.replaceAll('{بيانات الدخول}', '[بيانات الدخول: اسم المستخدم وكلمة المرور]');
+    return App.repo.renderWhatsApp(
+      template,
+      App.repo.clinic,
+      name: 'مريم أحمد',
+      day: dayLabel(parseDay(dayKey(DateTime.now().add(const Duration(days: 1))))),
+      time: timeLabel('17:30'),
+      visitType: 'كشف',
+      ref: 'A-101',
+      phone: '01000000000',
+    );
+  }
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    await App.repo.saveWaTemplates(_confirm.text, _reminder.text);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    showToast(context, 'تم حفظ الرسالة');
+  }
+
+  Future<void> _sendTest() async {
+    final number = normalizePhone(App.repo.clinic.whatsapp);
+    if (number.isEmpty) {
+      showToast(context, 'اكتب رقم واتساب العيادة الأول من «بيانات العيادة».');
+      return;
+    }
+    await launchUrl(Uri.parse(waLink(number, _preview)), mode: LaunchMode.externalApplication);
+  }
+
+  Widget _tabButton(String label, int index) {
+    final on = _tab == index;
+    return SizedBox(
+      height: 44,
+      child: OutlinedButton(
+        onPressed: () => setState(() => _tab = index),
+        style: OutlinedButton.styleFrom(
+          backgroundColor: on ? Pal.green : Colors.white,
+          foregroundColor: on ? Colors.white : Pal.ink,
+          side: BorderSide(color: on ? Pal.green : Pal.line),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          textStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 14.5, fontWeight: FontWeight.w700),
+        ),
+        child: Text(label),
+      ),
+    );
+  }
+
+  Widget _chip(String label, String insert) {
+    return InkWell(
+      onTap: () => _insert(insert),
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: Pal.greenSoft,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(label,
+            style: const TextStyle(fontFamily: 'Cairo', fontSize: 13, color: Pal.green, fontWeight: FontWeight.w600)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    return ScreenFrame(
+      title: 'رسالة الواتس',
+      subtitle: 'نص التأكيد ونص التذكير - بكلمات العيادة',
+      onBack: () => Navigator.pop(context),
+      maxWidth: 900,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: _tabButton('رسالة التأكيد', 0)),
+              const SizedBox(width: 10),
+              Expanded(child: _tabButton('رسالة التذكير', 1)),
+            ],
+          ),
+          const SizedBox(height: 16),
+          CardBox(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('النص', style: Txt.h3),
+                const SizedBox(height: 8),
+                TextField(
+                  key: ValueKey('wa-$_tab'),
+                  controller: _active,
+                  minLines: 9,
+                  maxLines: 18,
+                  textDirection: TextDirection.rtl,
+                  onChanged: (_) => setState(() {}),
+                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 14.5, height: 1.7),
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: Pal.creamDeep,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                    contentPadding: const EdgeInsets.all(14),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text('حقول بتتغير لوحدها - اضغط عليها تتحط مكان المؤشر', style: Txt.tiny),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final token in Repo.waTokens) _chip(token, token),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text('رموز - اضغط تحطها في النص', style: Txt.tiny),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final emoji in _emojis)
+                      InkWell(
+                        onTap: () => _insert(emoji),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Pal.creamDeep,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(emoji, style: const TextStyle(fontSize: 17)),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'الروابط بتوصل كروابط بتتضغط: رابط مواعيدي بيفتح التطبيق، ورابط الموقع بيفتح الخريطة، '
+                  'ورابط الاتصال بيفتح محادثة واتساب مع العيادة. الأرقام المكتوبة عادي بتتحول في واتساب لضغطة اتصال.',
+                  style: Txt.tiny,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'أزرار حقيقية جوه الرسالة (زرار «تأكيد» أو «إلغاء») محتاجة WhatsApp Business API - العيادة مش '
+                  'مستخدماه، فمش هنحط زرار شكله زرار ويوصل نص عادي. الرابط هو التفاعل الوحيد اللي بيشتغل فعلاً.',
+                  style: Txt.tiny,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          CardBox(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.visibility_outlined, size: 18, color: Pal.green),
+                    const SizedBox(width: 8),
+                    Text('المعاينة - دي الرسالة اللي هتوصل', style: Txt.h3),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE7F6E9),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    _preview.isEmpty ? 'النص فاضي.' : _preview,
+                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 14, height: 1.8, color: Pal.ink),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: PrimaryButton(
+                  label: _busy ? 'جاري الحفظ...' : 'حفظ',
+                  icon: Icons.check_rounded,
+                  enabled: !_busy,
+                  onTap: _save,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: GhostButton(
+                  label: 'إرسال تجربة',
+                  icon: Icons.send_rounded,
+                  onTap: _busy ? null : _sendTest,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: () {
+              setState(() {
+                _active.text = _tab == 0 ? Repo.defaultWaConfirm : Repo.defaultWaReminder;
+              });
+            },
+            child: const Text('رجوع للنص الأصلي',
+                style: TextStyle(fontFamily: 'Cairo', fontSize: 13, color: Pal.muted)),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '«إرسال تجربة» بيفتح واتساب على رقم العيادة برسالة المعاينة، عشان تقراها على الموبايل قبل ما تتحفظ.',
+            style: Txt.tiny,
+          ),
+        ],
+      ),
     );
   }
 }
