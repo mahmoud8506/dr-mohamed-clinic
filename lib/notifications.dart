@@ -114,6 +114,7 @@ class ClinicNotifications {
           dayBefore,
           _details,
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
           payload: b.id,
         );
       }
@@ -126,6 +127,7 @@ class ClinicNotifications {
           twoHours,
           _details,
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
           payload: b.id,
         );
       }
@@ -161,6 +163,7 @@ class ClinicNotifications {
         first,
         _backupDetails,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
         matchDateTimeComponents: match,
         payload: 'backup',
       );

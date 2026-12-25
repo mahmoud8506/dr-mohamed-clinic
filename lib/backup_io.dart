@@ -8,7 +8,7 @@ import 'package:sqflite/sqflite.dart';
 Future<String?> writeBytesFile(String name, List<int> bytes) async {
   final dir = await getTemporaryDirectory();
   final stamp = DateTime.now().millisecondsSinceEpoch;
-  final out = p.join(dir, '$name-$stamp.png');
+  final out = p.join(dir.path, '$name-$stamp.png');
   await File(out).writeAsBytes(bytes, flush: true);
   return out;
 }
@@ -17,7 +17,7 @@ Future<String?> writeBytesFile(String name, List<int> bytes) async {
 Future<String?> writeTextFile(String name, String content) async {
   final dir = await getTemporaryDirectory();
   final stamp = DateTime.now().toIso8601String().substring(0, 10).replaceAll('-', '');
-  final out = p.join(dir, '$name-$stamp.csv');
+  final out = p.join(dir.path, '$name-$stamp.csv');
   await File(out).writeAsString(content, flush: true);
   return out;
 }

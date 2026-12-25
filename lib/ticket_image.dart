@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 import 'models.dart';
 import 'theme.dart';
@@ -37,13 +38,28 @@ Future<Uint8List> buildTicketPng(Booking b, ClinicInfo c) async {
   canvas.save();
   canvas.clipRRect(card);
 
-  // Green header with the clinic.
+  // Green header with the clinic and its mark.
   const headerH = 400.0;
   canvas.drawRect(const Rect.fromLTWH(inset, inset, w - inset * 2, headerH), Paint()..color = Pal.green);
 
-  _text(canvas, c.name, size: 50, color: Colors.white, weight: FontWeight.w700, top: inset + 78, width: w - inset * 2);
-  _text(canvas, c.doctor, size: 32, color: Colors.white.withValues(alpha: 0.92), weight: FontWeight.w500, top: inset + 156, width: w - inset * 2);
-  _text(canvas, 'تأكيد موعد', size: 30, color: Colors.white.withValues(alpha: 0.75), weight: FontWeight.w500, top: inset + 232, width: w - inset * 2);
+  final logo = await _logo();
+  if (logo != null) {
+    final side = 148.0;
+    final r = Rect.fromLTWH((w - side) / 2, inset + 40, side, side);
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndRadius(r, const Radius.circular(32)));
+    canvas.drawImageRect(
+      logo,
+      Rect.fromLTWH(0, 0, logo.width.toDouble(), logo.height.toDouble()),
+      r,
+      Paint()..filterQuality = FilterQuality.high,
+    );
+    canvas.restore();
+  }
+
+  _text(canvas, c.name, size: 48, color: Colors.white, weight: FontWeight.w700, top: inset + 204, width: w - inset * 2);
+  _text(canvas, c.doctor, size: 30, color: Colors.white.withValues(alpha: 0.92), weight: FontWeight.w500, top: inset + 268, width: w - inset * 2);
+  _text(canvas, 'تأكيد موعد', size: 28, color: Colors.white.withValues(alpha: 0.75), weight: FontWeight.w500, top: inset + 322, width: w - inset * 2);
 
   // The booking reference, the point of the whole card.
   _text(canvas, 'رقم الحجز', size: 30, color: Pal.muted, weight: FontWeight.w500, top: inset + headerH + 56, width: w - inset * 2);
@@ -70,6 +86,19 @@ Future<Uint8List> buildTicketPng(Booking b, ClinicInfo c) async {
   picture.dispose();
   image.dispose();
   return data!.buffer.asUint8List();
+}
+
+/// The clinic mark, drawn on the card. Null when the asset is missing, so the
+/// card still goes out rather than failing.
+Future<ui.Image?> _logo() async {
+  try {
+    final data = await rootBundle.load('assets/icon/logo_mark.png');
+    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+    final frame = await codec.getNextFrame();
+    return frame.image;
+  } catch (_) {
+    return null;
+  }
 }
 
 /// One label/value line of the ticket, drawn right-to-left.

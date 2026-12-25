@@ -244,7 +244,13 @@ class PageHeader extends StatelessWidget {
             ],
           ),
         ),
-        if (trailing != null) trailing!,
+        if (trailing != null)
+          trailing!
+        else
+          ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: Image.asset('assets/icon/logo_mark.png', width: 32, height: 32, fit: BoxFit.cover),
+          ),
       ],
     );
   }
