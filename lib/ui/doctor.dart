@@ -1646,6 +1646,9 @@ Future<void> showWalkInSheet(BuildContext context, String day) async {
   var type = types.first;
   final slots = repo.slotsFor(day, type.durationMin);
   String? slot = slots.isEmpty ? null : slots.first;
+  final dayOpen = repo.schedule.isOpenOn(parseDay(day));
+  PatientRow? picked;
+  String query = '';
 
   await showModalBottomSheet<void>(
     context: context,
@@ -1665,12 +1668,102 @@ Future<void> showWalkInSheet(BuildContext context, String day) async {
               Text('حجز سريع', style: Txt.h3),
               const SizedBox(height: 4),
               Text('مريضة جاءت بدون حجز - تتسجل كواصلة العيادة', style: Txt.tiny),
+              if (!dayOpen) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: Pal.redSoft, borderRadius: BorderRadius.circular(12)),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.event_busy_outlined, size: 18, color: Pal.red),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text('${dayLabel(parseDay(day))} يوم مغلق - مفيش أوقات متاحة فيه. اختار يوم مفتوح.',
+                            style: const TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, color: Pal.red)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               const FieldLabel('الاسم'),
-              AppInput(controller: nameCtrl, hint: 'اسم المريضة'),
+              AppInput(
+                controller: nameCtrl,
+                hint: 'ابحث باسم مريضة عندك أو اكتب اسم جديد',
+                icon: Icons.search_rounded,
+                onChanged: (v) => setSheet(() => query = v),
+              ),
+              if (query.trim().length >= 2 && picked == null)
+                Builder(builder: (ctx2) {
+                  final q = query.trim();
+                  final matches = repo.patients
+                      .where((p) => p.name.contains(q) || p.phone.contains(normalizePhone(q)))
+                      .take(5)
+                      .toList();
+                  if (matches.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text('مريضة جديدة - هتتسجل بسجلها أول مرة.', style: Txt.tiny),
+                    );
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Column(
+                      children: [
+                        for (final m in matches)
+                          InkWell(
+                            onTap: () => setSheet(() {
+                              picked = m;
+                              nameCtrl.text = m.name;
+                              phoneCtrl.text = m.phone;
+                            }),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.person_outline_rounded, size: 18, color: Pal.green),
+                                  const SizedBox(width: 8),
+                                  Expanded(child: Text(m.name, style: Txt.body)),
+                                  Text('${arNum(m.visits)} زيارة', style: Txt.tiny),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                }),
+              if (picked != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.link_rounded, size: 15, color: Pal.green),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text('مربوطة بسجل ${picked!.name} - ${arNum(picked!.visits)} زيارة', style: Txt.tiny),
+                      ),
+                      TextButton(
+                        onPressed: () => setSheet(() {
+                          picked = null;
+                          nameCtrl.clear();
+                          phoneCtrl.clear();
+                          query = '';
+                        }),
+                        child: const Text('تغيير', style: TextStyle(fontFamily: 'Tajawal', fontSize: 12)),
+                      ),
+                    ],
+                  ),
+                ),
               const SizedBox(height: 12),
               const FieldLabel('الموبايل'),
-              AppInput(controller: phoneCtrl, hint: '01xxxxxxxxx', keyboard: TextInputType.phone),
+              if (picked == null)
+                AppInput(controller: phoneCtrl, hint: '01xxxxxxxxx', keyboard: TextInputType.phone)
+              else
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(prettyPhone(picked!.phone), style: Txt.body),
+                ),
               const SizedBox(height: 12),
               const FieldLabel('نوع الزيارة'),
               DropdownButtonFormField<String>(
@@ -1704,7 +1797,7 @@ Future<void> showWalkInSheet(BuildContext context, String day) async {
               const SizedBox(height: 18),
               PrimaryButton(
                 label: 'إضافة المريضة',
-                enabled: free.isNotEmpty,
+                enabled: free.isNotEmpty && dayOpen,
                 onTap: () async {
                   final name = nameCtrl.text.trim();
                   final phone = phoneCtrl.text.trim();
