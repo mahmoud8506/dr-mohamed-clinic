@@ -15,7 +15,7 @@ import '../models.dart';
 class Db {
   static Database? _db;
   static const dbName = 'clinic.db';
-  static const schemaVersion = 4;
+  static const schemaVersion = 5;
   static const salt = 'abdelhafez-clinic-v1';
 
   static String hashPass(String pass) => sha256.convert(utf8.encode('$salt|$pass')).toString();
@@ -56,6 +56,9 @@ class Db {
     if (from < 4) {
       await db.execute('ALTER TABLE bookings ADD COLUMN visit_note TEXT');
       await db.execute(_bookingLogTable);
+    }
+    if (from < 5) {
+      await db.execute('ALTER TABLE bookings ADD COLUMN queue_pos INTEGER');
     }
   }
 
@@ -195,6 +198,7 @@ class Db {
       additions INTEGER DEFAULT 0,
       arrived_at TEXT,
       visit_note TEXT,
+      queue_pos INTEGER,
       created_at TEXT,
       updated_at TEXT,
       deleted INTEGER DEFAULT 0

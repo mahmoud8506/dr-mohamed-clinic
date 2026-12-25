@@ -507,6 +507,13 @@ class _WhatsAppPreviewPageState extends State<WhatsAppPreviewPage> {
   }
 }
 
+/// «دور ٢» - where she stands among the women already in the clinic.
+String _queuePlace(Booking b) {
+  final q = App.repo.todayQueue;
+  final i = q.indexWhere((x) => x.id == b.id);
+  return i < 0 ? '' : 'دور ${arNum(i + 1)}';
+}
+
 class DoctorAgendaPage extends StatefulWidget {
   const DoctorAgendaPage({super.key});
   @override
@@ -676,9 +683,11 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                           ),
                         if (b.arrivedAt.isNotEmpty)
                           Text(
-                            repo.waitingForHerTime(b)
-                                ? 'وصلت ${clockOfIso(b.arrivedAt)} - ميعادها لسه ما جاء'
-                                : 'وصلت ${clockOfIso(b.arrivedAt)}',
+                            [
+                              'وصلت ${clockOfIso(b.arrivedAt)}',
+                              if (repo.waitingForHerTime(b)) 'ميعادها لسه ما جاء',
+                              if (b.status == stArrived) _queuePlace(b),
+                            ].join(' - '),
                             style: repo.waitingForHerTime(b)
                                 ? const TextStyle(
                                     fontFamily: 'Tajawal', fontSize: 11, color: Pal.amber, fontWeight: FontWeight.w700)
@@ -717,6 +726,10 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                             ),
                           ),
                         );
+                      } else if (v == 'up' || v == 'down') {
+                        final moved = await repo.moveInQueue(b, up: v == 'up');
+                        if (!context.mounted) return;
+                        showToast(context, moved ? 'تم تغيير الدور' : 'مفيش تغيير - هي في أول الدور أو آخره');
                       } else if (v == 'inroom') {
                         await repo.markInRoom(b);
                         if (!context.mounted) return;
@@ -730,14 +743,19 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                         await repo.cancelBooking(b, byDoctor: true);
                       }
                     },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'arrived', child: Text('وصلت العيادة', style: TextStyle(fontFamily: 'Tajawal'))),
-                      PopupMenuItem(value: 'inroom', child: Text('في حجرة الكشف', style: TextStyle(fontFamily: 'Tajawal'))),
-                      PopupMenuItem(value: 'done', child: Text('تمت الزيارة', style: TextStyle(fontFamily: 'Tajawal'))),
-                      PopupMenuItem(value: 'edit', child: Text('تعديل الزيارة والسعر', style: TextStyle(fontFamily: 'Tajawal'))),
-                      PopupMenuItem(value: 'remind', child: Text('تذكير بالموعد', style: TextStyle(fontFamily: 'Tajawal'))),
-                      PopupMenuItem(value: 'call', child: Text('اتصال', style: TextStyle(fontFamily: 'Tajawal'))),
-                      PopupMenuItem(value: 'cancel', child: Text('إلغاء الموعد', style: TextStyle(fontFamily: 'Tajawal', color: Pal.red))),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 'arrived', child: Text('وصلت العيادة', style: TextStyle(fontFamily: 'Tajawal'))),
+                      const PopupMenuItem(value: 'inroom', child: Text('في حجرة الكشف', style: TextStyle(fontFamily: 'Tajawal'))),
+                      const PopupMenuItem(value: 'done', child: Text('تمت الزيارة', style: TextStyle(fontFamily: 'Tajawal'))),
+                      const PopupMenuItem(value: 'edit', child: Text('تعديل الزيارة والسعر', style: TextStyle(fontFamily: 'Tajawal'))),
+                      // Her place in the queue is his to set once she is in.
+                      if (b.status == stArrived && repo.timeHasCome(b)) ...[
+                        const PopupMenuItem(value: 'up', child: Text('تقديم في الدور', style: TextStyle(fontFamily: 'Tajawal'))),
+                        const PopupMenuItem(value: 'down', child: Text('تأخير في الدور', style: TextStyle(fontFamily: 'Tajawal'))),
+                      ],
+                      const PopupMenuItem(value: 'remind', child: Text('تذكير بالموعد', style: TextStyle(fontFamily: 'Tajawal'))),
+                      const PopupMenuItem(value: 'call', child: Text('اتصال', style: TextStyle(fontFamily: 'Tajawal'))),
+                      const PopupMenuItem(value: 'cancel', child: Text('إلغاء الموعد', style: TextStyle(fontFamily: 'Tajawal', color: Pal.red))),
                     ],
                   ),
                 ],

@@ -236,6 +236,7 @@ class Booking {
     this.additions = 0,
     this.arrivedAt = '',
     this.visitNote = '',
+    this.queuePos,
     this.createdAt = '',
   });
 
@@ -261,6 +262,10 @@ class Booking {
 
   /// The doctor's own short note on the visit, kept in her history.
   String visitNote;
+
+  /// The doctor's manual place in today's queue. Lower goes first; null means
+  /// nobody moved her, so the arrival order decides.
+  int? queuePos;
   String createdAt;
 
   /// What the visit actually brings in: its price plus any additions the
@@ -296,6 +301,7 @@ class Booking {
         'additions': additions,
         'arrived_at': arrivedAt,
         'visit_note': visitNote,
+        'queue_pos': queuePos,
         'created_at': createdAt.isEmpty ? nowIso() : createdAt,
         'updated_at': nowIso(),
         'deleted': 0,
@@ -321,6 +327,7 @@ class Booking {
         additions: (r['additions'] as int?) ?? 0,
         arrivedAt: (r['arrived_at'] ?? '') as String,
         visitNote: (r['visit_note'] ?? '') as String,
+        queuePos: r['queue_pos'] as int?,
         proposedTime: (r['proposed_time'] ?? '') as String,
         createdAt: (r['created_at'] ?? '') as String,
       );

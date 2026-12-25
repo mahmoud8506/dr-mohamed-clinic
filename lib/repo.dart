@@ -60,6 +60,7 @@ class LogRow {
         'note' => 'ملاحظة طبيب',
         'rated' => 'تقييم',
         'walkin' => 'حجز سريع',
+        'queue' => 'تغيير الدور',
         _ => action,
       };
 }
@@ -457,6 +458,13 @@ class AppRepo extends ChangeNotifier {
       final rb = rank(b);
       if (ra != rb) return ra.compareTo(rb);
       if (ra == 1) {
+        // The doctor's own order wins; anyone he has not moved keeps the
+        // order she arrived in, behind the ones he placed.
+        final pa = a.queuePos;
+        final pb = b.queuePos;
+        if (pa != null && pb != null && pa != pb) return pa.compareTo(pb);
+        if (pa != null && pb == null) return -1;
+        if (pa == null && pb != null) return 1;
         final ea = a.arrivedAt.isEmpty;
         final eb = b.arrivedAt.isEmpty;
         if (ea != eb) return ea ? 1 : -1;
@@ -528,29 +536,49 @@ class AppRepo extends ChangeNotifier {
     return list;
   }
 
-  /// How many women are still in front of her in today's queue: whoever is in
-  /// the examination room, then the ones who arrived before her. Null when she
-  /// is not waiting in the clinic.
+  /// How many women are still in front of her in today's queue, using the same
+  /// order the doctor's list shows. Null when she is not waiting in the clinic.
   int? queueAhead(Booking b) {
     final today = dayKey(DateTime.now());
     if (b.day != today) return null;
     if (b.status == stInRoom) return 0;
     if (b.status != stArrived) return null;
+    final queue = bookingsOn(today)
+        .where((x) => x.status == stInRoom || x.status == stArrived)
+        .toList();
     var ahead = 0;
-    for (final x in bookings) {
-      if (x.id == b.id || x.day != today) continue;
-      if (x.status == stInRoom) {
-        ahead++;
-        continue;
-      }
-      if (x.status != stArrived) continue;
-      if (x.arrivedAt.isNotEmpty && b.arrivedAt.isNotEmpty) {
-        if (x.arrivedAt.compareTo(b.arrivedAt) < 0) ahead++;
-      } else if (x.time.compareTo(b.time) < 0) {
-        ahead++;
-      }
+    for (final x in queue) {
+      if (x.id == b.id) break;
+      ahead++;
     }
     return ahead;
+  }
+
+  /// The arrived women of today, in the order they will be seen: the doctor's
+  /// manual order first, then arrival order.
+  List<Booking> get todayQueue => bookingsOn(dayKey(DateTime.now()))
+      .where((x) => x.status == stArrived && timeHasCome(x))
+      .toList();
+
+  /// The doctor moving a woman up or down among those already in the clinic.
+  /// Writes an explicit order for the whole queue, so it survives a refresh,
+  /// and logs the move.
+  Future<bool> moveInQueue(Booking b, {required bool up}) async {
+    final queue = todayQueue;
+    final i = queue.indexWhere((x) => x.id == b.id);
+    if (i < 0) return false;
+    final j = up ? i - 1 : i + 1;
+    if (j < 0 || j >= queue.length) return false;
+    final list = [...queue];
+    final moved = list.removeAt(i);
+    list.insert(j, moved);
+    for (var k = 0; k < list.length; k++) {
+      await _db.update('bookings', {'queue_pos': k + 1, 'updated_at': nowIso()},
+          where: 'id = ?', whereArgs: [list[k].id]);
+    }
+    await _reloadBookings();
+    await _log(b, 'queue', detail: up ? 'تقديم في الدور' : 'تأخير في الدور');
+    return true;
   }
 
   /// What she reads on her own page once she is in the clinic.
