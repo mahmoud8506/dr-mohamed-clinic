@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -463,6 +465,24 @@ class DoctorAgendaPage extends StatefulWidget {
 class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
   late String _day = dayKey(DateTime.now());
 
+  /// The queue moves with the clock: a woman who came early takes her turn the
+  /// moment her hour comes, without anyone having to tap the screen.
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final repo = App.repo;
@@ -515,6 +535,18 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
             ),
           ],
         ),
+        Builder(builder: (_) {
+          final due = list.where((b) => b.status == stArrived && repo.timeHasCome(b)).length;
+          final early = list.where(repo.waitingForHerTime).length;
+          if (due == 0 && early == 0) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              'في الدور الآن ${arNum(due)} - وصلوا بدري ومستنيين ميعادهم ${arNum(early)}',
+              style: Txt.tiny,
+            ),
+          );
+        }),
         const SizedBox(height: 12),
         GhostButton(
           label: 'حجز سريع - مريضة جاءت بدون حجز',
@@ -554,7 +586,15 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                         ),
                         Text('${b.visitTypeName} - ${prettyPhone(b.patientPhone)}', style: Txt.tiny),
                         if (b.arrivedAt.isNotEmpty)
-                          Text('وصلت ${clockOfIso(b.arrivedAt)}', style: Txt.tiny),
+                          Text(
+                            repo.waitingForHerTime(b)
+                                ? 'وصلت ${clockOfIso(b.arrivedAt)} - ميعادها لسه ما جاء'
+                                : 'وصلت ${clockOfIso(b.arrivedAt)}',
+                            style: repo.waitingForHerTime(b)
+                                ? const TextStyle(
+                                    fontFamily: 'Tajawal', fontSize: 11, color: Pal.amber, fontWeight: FontWeight.w700)
+                                : Txt.tiny,
+                          ),
                       ],
                     ),
                   ),

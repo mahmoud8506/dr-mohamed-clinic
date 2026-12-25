@@ -391,16 +391,16 @@ class AppRepo extends ChangeNotifier {
     final list = bookings
         .where((b) => b.day == day && (b.status == stAccepted || b.status == stPending || b.status == stCompleted || b.status == stArrived || b.status == stInRoom))
         .toList();
-    // The queue is the order people actually turned up in, not the order they
-    // booked: the woman in the examination room is on top, then everyone who
-    // has arrived in the order they arrived, then whoever is still on her way
-    // by appointment time. A late arrival therefore takes her place behind
-    // those who got there before her, not at her booked hour.
+    // The queue is the order people turned up in, but nobody is called before
+    // her own appointment: the woman in the examination room is on top, then
+    // those who have arrived and whose time has come, in the order they
+    // arrived. A woman who came early waits below them until her hour, and
+    // whoever has not arrived at all follows by appointment time.
     int rank(Booking x) {
       if (x.status == stInRoom) return 0;
-      if (x.status == stArrived) return 1;
-      if (x.status == stCompleted) return 3;
-      return 2;
+      if (x.status == stArrived) return timeHasCome(x) ? 1 : 2;
+      if (x.status == stCompleted) return 4;
+      return 3;
     }
 
     list.sort((a, b) {
@@ -418,6 +418,20 @@ class AppRepo extends ChangeNotifier {
     });
     return list;
   }
+
+  /// Whether her booked hour has come. Nobody is called before it: an early
+  /// arrival keeps her place in the queue but waits for her slot.
+  bool timeHasCome(Booking b) {
+    final today = dayKey(DateTime.now());
+    final cmp = b.day.compareTo(today);
+    if (cmp != 0) return cmp < 0;
+    if (b.time.isEmpty) return true;
+    final now = DateTime.now();
+    return minutesOf(b.time) <= now.hour * 60 + now.minute;
+  }
+
+  /// Arrived and waiting for her hour to come.
+  bool waitingForHerTime(Booking b) => b.status == stArrived && !timeHasCome(b);
 
   List<Booking> upcomingFor(String phone) {
     final today = dayKey(DateTime.now());
