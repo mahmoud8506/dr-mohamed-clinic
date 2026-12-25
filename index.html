@@ -169,7 +169,7 @@ a{color:var(--green)}
 .skeleton .sk-line.short{width:55%}
 @keyframes sh{0%{background-position:100% 0}100%{background-position:0 0}}
 .toast{
-  position:fixed; inset-inline:16px; bottom:calc(18px + env(safe-area-inset-bottom)); margin:0 auto; max-width:440px;
+  position:fixed; inset-inline:16px; bottom:calc(96px + env(safe-area-inset-bottom)); margin:0 auto; max-width:440px;
   background:var(--ink); color:#fff; border-radius:14px; padding:13px 16px; font-size:14px; font-weight:500;
   opacity:0; transform:translateY(10px); transition:opacity .2s, transform .2s; pointer-events:none; z-index:50;
 }
@@ -212,6 +212,11 @@ a{color:var(--green)}
 .nav a.on{color:var(--green); font-weight:700}
 .nav a svg{width:23px; height:23px}
 body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+
+/* phone numbers: Latin digits, kept left-to-right, comfortably spaced */
+.tel{direction:ltr; unicode-bidi:isolate; text-align:right; letter-spacing:.4px; font-variant-numeric:tabular-nums; white-space:nowrap}
+a.tel{color:var(--green); text-decoration:none; border-bottom:1px solid rgba(20,96,63,.25)}
+.foot a.tel{border:0}
 
 </style>
 </head>
@@ -364,10 +369,10 @@ body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
     var t = function (n) { var d = new Date(now.getTime()); d.setDate(d.getDate() + n); return d; };
     var dk = function (n) { return dayKey(t(n)); };
     var demoBookings = [
-      { id: 'bk-demo-1', ref: 'B-302', day: dk(1), time: '17:00', status: 'accepted', visit_type_id: 'vt-kashf', visit_type_name: 'كشف', duration_min: 20 },
-      { id: 'bk-demo-2', ref: 'A-403', day: dk(3), time: '16:00', status: 'pending', visit_type_id: 'vt-haml', visit_type_name: 'متابعة حمل', duration_min: 20 },
-      { id: 'bk-demo-3', ref: 'A-211', day: dk(-9), time: '16:20', status: 'completed', visit_type_id: 'vt-haml', visit_type_name: 'متابعة حمل', duration_min: 20 },
-      { id: 'bk-demo-4', ref: 'C-504', day: dk(-24), time: '19:00', status: 'cancelled', visit_type_id: 'vt-eada', visit_type_name: 'إعادة', duration_min: 15 }
+      { id: 'bk-demo-1', ref: 'B-101', day: dk(1), time: '17:00', status: 'accepted', visit_type_id: 'vt-kashf', visit_type_name: 'كشف', duration_min: 20 },
+      { id: 'bk-demo-2', ref: 'A-301', day: dk(3), time: '16:00', status: 'pending', visit_type_id: 'vt-haml', visit_type_name: 'متابعة حمل', duration_min: 20 },
+      { id: 'bk-demo-3', ref: 'A-201', day: dk(-9), time: '16:20', status: 'completed', visit_type_id: 'vt-haml', visit_type_name: 'متابعة حمل', duration_min: 20 },
+      { id: 'bk-demo-4', ref: 'C-401', day: dk(-24), time: '19:00', status: 'cancelled', visit_type_id: 'vt-eada', visit_type_name: 'إعادة', duration_min: 15 }
     ].map(function (b) {
       b.patient_id = 'pt-demo-1'; b.patient_name = 'سارة أحمد إبراهيم'; b.patient_phone = '201000000001';
       b.price = 200; b.arrived_at = ''; b.queue_pos = null; b.proposed_day = ''; b.proposed_time = '';
@@ -459,6 +464,13 @@ body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
   }
 
   var Local = {
+    register: function (name, phone, pass, age) {
+      var s = load(), p = normalizePhone(phone);
+      if (s.patients.some(function (x) { return x.phone === p; })) return Promise.reject(new Error('الرقم مسجل بالفعل. سجّلي الدخول.'));
+      s.patients.push({ id: 'pt-' + Date.now(), name: name, phone: p, pass_text: pass, username: p, file_no: 1000 + s.patients.length + 1, age: age });
+      save();
+      return Local.login(phone, pass);
+    },
     login: function (phone, pass) {
       var s = load(), p = normalizePhone(phone);
       var pt = s.patients.filter(function (x) { return x.phone === p; })[0];
@@ -621,6 +633,11 @@ body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
         return { token: 'session', patient: { name: p.name || '', phone: phone, fileNo: p.file_no } };
       });
     },
+    register: function (name, phone, pass, age) {
+      return api('patient-register', { name: name, phone: phone, password: pass, age: age }).then(function () {
+        return Remote.login(phone, pass);
+      });
+    },
     me: function () {
       var s = loadSession();
       if (!s) return Promise.reject(new Error('انتهت الجلسة. سجّلي الدخول من جديد.'));
@@ -700,6 +717,7 @@ body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
     },
     // الصفحات تنادي هذه الدوال فقط
     login: function (p, s) { return Clinic._call('login', [p, s]); },
+    register: function (n, p, s, a) { return Clinic._call('register', [n, p, s, a]); },
     me: function (t) { return Clinic._call('me', [t]); },
     visitTypes: function () { return Clinic._call('visitTypes', []); },
     days: function (c, t) { return Clinic._call('days', [c, t]); },
@@ -792,7 +810,7 @@ body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
   }
   function foot() {
     return '<div class="foot">' + esc(CFG.clinic.name) + ' - ' + esc(CFG.clinic.hours) +
-      '<br><a href="tel:' + esc(F.prettyPhone(CFG.clinic.phone1)) + '">' + esc(F.arNum(F.prettyPhone(CFG.clinic.phone1))) + '</a></div>';
+      '<br><a class="tel" href="tel:' + esc(F.prettyPhone(CFG.clinic.phone1)) + '">' + esc(F.prettyPhone(CFG.clinic.phone1)) + '</a></div>';
   }
   function demoNote() {
     return C.demo ? '<div class="hint">نسخة تجريبية: البيانات وهمية وتُخزَّن على هذا الجهاز فقط، حتى تُوصَل القاعدة.</div>' : '';
@@ -810,24 +828,32 @@ body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
   }
 
   /* ------------------------------- login ------------------------------- */
+  var authMode = 'login';
+
   function renderLogin() {
     view.innerHTML = '';
+    var reg = authMode === 'register';
     var wrap = el(
       '<div>' +
       '<div class="card">' +
-      '<h1 class="h1">أهلاً بك</h1>' +
-      '<p class="sub">سجّلي الدخول برقم الموبايل وكلمة السر لمتابعة حجوزاتك.</p>' +
+      '<h1 class="h1">' + (reg ? 'حساب جديد' : 'أهلاً بك') + '</h1>' +
+      '<p class="sub">' + (reg ? 'سجّلي بياناتك، وبعدها تحجزي وتتابعي مواعيدك.' : 'سجّلي الدخول برقم الموبايل وكلمة السر لمتابعة حجوزاتك.') + '</p>' +
       '<div style="height:16px"></div>' +
       '<form id="loginForm" novalidate>' +
+      (reg ? '<div class="field"><label for="name">الاسم</label><input id="name" type="text" autocomplete="name" placeholder="الاسم بالكامل" required></div>' +
+             '<div class="field"><label for="age">السن</label><input id="age" type="number" inputmode="numeric" min="10" max="90" placeholder="السن بالسنين"></div>' : '') +
       '<div class="field"><label for="phone">رقم الموبايل</label>' +
-      '<input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="01xxxxxxxxx" required></div>' +
+      '<input id="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="01xxxxxxxxx" required></div>' +
       '<div class="field"><label for="pass">كلمة السر</label>' +
-      '<input id="pass" name="pass" type="password" autocomplete="current-password" placeholder="كلمة السر" required></div>' +
+      '<input id="pass" type="password" autocomplete="' + (reg ? 'new-password' : 'current-password') + '" placeholder="كلمة السر" required></div>' +
       '<p class="err" id="loginErr" hidden></p>' +
-      '<button class="btn" type="submit" id="loginBtn">دخول</button>' +
+      '<button class="btn" type="submit" id="loginBtn">' + (reg ? 'إنشاء الحساب' : 'دخول') + '</button>' +
       '</form>' +
-      '<p class="tiny" style="margin-top:14px">الحساب يُفعَّل بعد تأكيد أول حجز. لو نسيتِ كلمة السر، كلمي العيادة على ' +
-      '<a href="tel:' + esc(F.prettyPhone(CFG.clinic.phone1)) + '">' + esc(F.arNum(F.prettyPhone(CFG.clinic.phone1))) + '</a>.</p>' +
+      '<p class="tiny" style="margin-top:14px">' + (reg
+        ? 'لديك حساب بالفعل؟ <a href="#" id="modeBtn">سجّلي الدخول</a>'
+        : 'ليس لديك حساب؟ <a href="#" id="modeBtn">سجّلي الآن</a>. ولو نسيتِ كلمة السر، كلمي العيادة على ' +
+          '<a class="tel" href="tel:' + esc(F.prettyPhone(CFG.clinic.phone1)) + '">' + esc(F.prettyPhone(CFG.clinic.phone1)) + '</a>.') +
+      '</p>' +
       '</div>' +
       '<div class="card flat">' +
       '<div class="kv"><span class="k">العنوان</span><span>' + esc(CFG.clinic.address) + '</span></div>' +
@@ -836,6 +862,12 @@ body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
     );
     view.appendChild(wrap);
 
+    document.getElementById('modeBtn').addEventListener('click', function (ev) {
+      ev.preventDefault();
+      authMode = reg ? 'login' : 'register';
+      renderLogin();
+    });
+
     var form = document.getElementById('loginForm');
     var err = document.getElementById('loginErr');
     form.addEventListener('submit', function (ev) {
@@ -843,13 +875,19 @@ body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
       err.hidden = true;
       var phone = document.getElementById('phone').value.trim();
       var pass = document.getElementById('pass').value;
+      var name = reg ? document.getElementById('name').value.trim() : '';
+      var age = reg ? document.getElementById('age').value.trim() : '';
+      if (reg && name.length < 3) { err.textContent = 'اكتبي الاسم بالكامل'; err.hidden = false; return; }
       if (phone.replace(/\D/g, '').length < 10) { err.textContent = 'اكتبي رقم موبايل صحيح'; err.hidden = false; return; }
-      if (!pass) { err.textContent = 'اكتبي كلمة السر'; err.hidden = false; return; }
+      if (pass.length < 4) { err.textContent = 'كلمة السر ٤ أحرف على الأقل'; err.hidden = false; return; }
       var btn = document.getElementById('loginBtn');
       busy(btn, true);
-      C.login(phone, pass).then(function (res) {
+      var call = reg ? C.register(name, phone, pass, age) : C.login(phone, pass);
+      call.then(function (res) {
         state.token = res.token; state.patient = res.patient; state.bookings = null;
-        saveSession(); setChrome(); go('#/home');
+        saveSession(); setChrome();
+        toast(reg ? 'تم إنشاء الحساب' : 'أهلاً بك');
+        go('#/home');
       }).catch(function (e) {
         err.textContent = e.message; err.hidden = false;
       }).then(function () { busy(btn, false); });
@@ -890,7 +928,7 @@ body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
   function renderHome() {
     var name = (state.patient && state.patient.name || '').split(' ')[0];
     var c = CFG.clinic;
-    var phones = '<span style="display:block">' + F.arNum(F.prettyPhone(c.phone1)) + '</span><span style="display:block">' + F.arNum(F.prettyPhone(c.phone2)) + '</span>';
+    var phones = '<span class="tel" style="display:block">' + esc(F.prettyPhone(c.phone1)) + '</span><span class="tel" style="display:block">' + esc(F.prettyPhone(c.phone2)) + '</span>';
     view.innerHTML = '';
     view.appendChild(el(
       '<div>' +
@@ -934,8 +972,8 @@ body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
       '<div class="card">' + doctorCard(false).replace(/^<div class="card doc">/, '<div class="doc-inner">').replace(/<\/div>$/, '</div>') + '</div>' +
       '<div class="card">' +
       '<div class="kv"><span class="k">العنوان</span><span>' + esc(c.address) + '</span></div>' +
-      '<div class="kv"><span class="k">تليفون</span><span><a href="tel:' + esc(F.prettyPhone(c.phone1)) + '">' + esc(F.arNum(F.prettyPhone(c.phone1))) + '</a> - ' +
-      '<a href="tel:' + esc(F.prettyPhone(c.phone2)) + '">' + esc(F.arNum(F.prettyPhone(c.phone2))) + '</a></span></div>' +
+      '<div class="kv"><span class="k">تليفون</span><span><a class="tel" href="tel:' + esc(F.prettyPhone(c.phone1)) + '">' + esc(F.prettyPhone(c.phone1)) + '</a> - ' +
+      '<a class="tel" href="tel:' + esc(F.prettyPhone(c.phone2)) + '">' + esc(F.prettyPhone(c.phone2)) + '</a></span></div>' +
       '<div class="kv"><span class="k">مواعيد العمل</span><span>' + esc(c.hours) + '</span></div>' +
       '<div style="height:16px"></div>' +
       '<a class="btn" href="' + esc(c.whatsapp || ('https://wa.me/20' + F.prettyPhone(c.phone2).slice(1))) + '" target="_blank" rel="noopener">واتساب العيادة</a>' +
@@ -951,7 +989,7 @@ body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
       '<div><h1 class="h1">حسابي</h1><p class="sub">بياناتك وكلمة السر.</p><div style="height:12px"></div>' +
       '<div class="card">' +
       '<div class="kv"><span class="k">الاسم</span><span>' + esc(p.name || '') + '</span></div>' +
-      '<div class="kv"><span class="k">الموبايل</span><span>' + esc(F.arNum(F.prettyPhone(p.phone || ''))) + '</span></div>' +
+      '<div class="kv"><span class="k">الموبايل</span><span class="tel">' + esc(F.prettyPhone(p.phone || '')) + '</span></div>' +
       (p.fileNo ? '<div class="kv"><span class="k">رقم الملف</span><span>' + esc(F.arNum(p.fileNo)) + '</span></div>' : '') +
       '</div>' +
       '<button class="btn ghost" id="logout2">تسجيل الخروج</button>' + foot() + '</div>'
@@ -1130,7 +1168,7 @@ body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
         var acts = '';
         if (tab === 'upcoming' && (b.status === 'pending' || b.status === 'accepted' || b.status === 'reschedule')) {
           acts = '<p class="tiny" style="margin-top:10px">للتعديل أو الإلغاء كلمي العيادة على ' +
-            '<a href="tel:' + esc(F.prettyPhone(CFG.clinic.phone1)) + '">' + esc(F.arNum(F.prettyPhone(CFG.clinic.phone1))) + '</a></p>';
+            '<a class="tel" href="tel:' + esc(F.prettyPhone(CFG.clinic.phone1)) + '">' + esc(F.prettyPhone(CFG.clinic.phone1)) + '</a></p>';
         }
         var card = el(
           '<div class="bk">' +
@@ -1164,7 +1202,7 @@ body.has-nav .wrap{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
       '<div class="card"><p class="h3">سجّلي وصولك عند الاستقبال</p>' +
       '<p class="sub">الاستقبال يسجّل وصولك ويعطيك دورك في الحال. ولو حابة، كلمي العيادة قبل ما توصلي.</p>' +
       '<div style="height:14px"></div>' +
-      '<a class="btn" href="tel:' + esc(F.prettyPhone(CFG.clinic.phone1)) + '">اتصل بالعيادة</a></div>' +
+      '<a class="btn" href="tel:' + esc(F.prettyPhone(CFG.clinic.phone1)) + '">اتصل بالعيادة ' + esc(F.prettyPhone(CFG.clinic.phone1)) + '</a></div>' +
       '<a class="btn ghost" href="#/bookings">مواعيدي</a>' + foot() + '</div>'
     ));
   }
