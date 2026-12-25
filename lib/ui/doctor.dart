@@ -661,10 +661,16 @@ class _DoctorAdminPageState extends State<DoctorAdminPage> {
                   ],
                 ),
               ),
-              Switch(
+              _OpenSwitch(
                 value: !repo.schedule.paused,
-                activeThumbColor: Pal.green,
-                onChanged: (v) => repo.setPaused(!v),
+                onChanged: (open) async {
+                  try {
+                    await repo.setPaused(!open);
+                  } catch (e) {
+                    if (!context.mounted) return;
+                    showToast(context, 'تعذر الحفظ. رجعنا الحالة زي ما كانت.');
+                  }
+                },
               ),
             ],
           ),
@@ -1963,6 +1969,39 @@ class _StaffAdminPageState extends State<StaffAdminPage> {
           GhostButton(label: 'إضافة حساب', icon: Icons.person_add_alt_1_outlined, onTap: _add),
         ],
       ),
+    );
+  }
+}
+
+/// The «الحجز مفتوح» switch. It keeps its own value so the thumb moves the
+/// instant it is tapped, whatever else is rebuilding around it, and only then
+/// tells the repository to save.
+class _OpenSwitch extends StatefulWidget {
+  const _OpenSwitch({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  State<_OpenSwitch> createState() => _OpenSwitchState();
+}
+
+class _OpenSwitchState extends State<_OpenSwitch> {
+  bool? _local;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = _local ?? widget.value;
+    return Switch(
+      value: value,
+      activeThumbColor: Pal.green,
+      onChanged: (v) {
+        setState(() => _local = v);
+        widget.onChanged(v);
+        Future<void>.delayed(const Duration(milliseconds: 600), () {
+          if (mounted) setState(() => _local = null);
+        });
+      },
     );
   }
 }

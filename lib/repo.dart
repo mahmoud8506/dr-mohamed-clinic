@@ -183,13 +183,24 @@ class AppRepo extends ChangeNotifier {
 
   Future<void> saveSchedule(WorkingSchedule s) async {
     schedule = s;
+    _slotsCache.clear();
     await _setSetting('schedule', jsonEncode(s.toJson()));
     notifyListeners();
   }
 
+  /// Flip the switch on screen first, then write it. A failed write puts it
+  /// back and says so, instead of making the doctor wait on the database.
   Future<void> setPaused(bool paused) async {
+    final was = schedule.paused;
     schedule.paused = paused;
-    await saveSchedule(schedule);
+    notifyListeners();
+    try {
+      await _setSetting('schedule', jsonEncode(schedule.toJson()));
+    } catch (e) {
+      schedule.paused = was;
+      notifyListeners();
+      rethrow;
+    }
   }
 
   Future<void> toggleOffDay(String day) async {
@@ -239,6 +250,8 @@ class AppRepo extends ChangeNotifier {
   Future<void> _loadBookings() async {
     final rows = await _db.query('bookings', where: 'deleted = 0', orderBy: 'day ASC, time ASC');
     bookings = rows.map(Booking.fromRow).toList();
+    // Any change to the bookings invalidates the slot cache.
+    _slotsCache.clear();
   }
 
   Future<void> _reloadBookings() async {
@@ -356,7 +369,22 @@ class AppRepo extends ChangeNotifier {
 
   /// Free start times for one day, generated from the working hours and the
   /// visit duration. A slot is taken when an active booking overlaps it.
+  ///
+  /// The day strip asks for twenty-one days on every rebuild, and each answer
+  /// used to scan every booking. The answer only changes when the bookings or
+  /// the schedule do, so it is cached until then.
   List<String> slotsFor(String day, int durationMin, {String? ignoreId}) {
+    final key = '$day|$durationMin|${ignoreId ?? ''}';
+    final hit = _slotsCache[key];
+    if (hit != null) return hit;
+    final out = _slotsFor(day, durationMin, ignoreId: ignoreId);
+    _slotsCache[key] = out;
+    return out;
+  }
+
+  final Map<String, List<String>> _slotsCache = {};
+
+  List<String> _slotsFor(String day, int durationMin, {String? ignoreId}) {
     final d = parseDay(day);
     if (!schedule.isOpenOn(d)) return const [];
     final hours = schedule.days[d.weekday];
