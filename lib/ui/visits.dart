@@ -175,6 +175,7 @@ class BookingCard extends StatelessWidget {
     final repo = App.repo;
     final b = booking;
     final d = parseDay(b.day);
+    final fileNo = repo.fileNoFor(b.patientPhone);
     return CardBox(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -214,7 +215,9 @@ class BookingCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      showPatient ? '${b.patientName} - ${prettyPhone(b.patientPhone)}' : 'رقم الحجز ${b.ref}',
+                      showPatient
+                          ? '${b.patientName} - ${prettyPhone(b.patientPhone)}${fileNo == null ? '' : ' - ملف ${arNum(fileNo)}'}'
+                          : 'رقم الحجز ${b.ref}${fileNo == null || !doctorView ? '' : ' - ملف ${arNum(fileNo)}'}',
                       style: Txt.tiny,
                     ),
                     if (b.status == stReschedule && b.proposedDay.isNotEmpty) ...[

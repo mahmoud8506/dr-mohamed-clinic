@@ -23,6 +23,7 @@ class PatientRow {
     required this.visits,
     required this.upcoming,
     required this.lastDay,
+    this.fileNo,
   });
 
   String name;
@@ -30,6 +31,9 @@ class PatientRow {
   int visits;
   int upcoming;
   String lastDay;
+
+  /// Her file number: handed out once when the record is created, never reused.
+  int? fileNo;
 }
 
 class AppRepo extends ChangeNotifier {
@@ -59,6 +63,9 @@ class AppRepo extends ChangeNotifier {
   String? initError;
   bool doctorPassIsDefault = false;
 
+  /// File number per phone, read from the patient records.
+  Map<String, int> _fileNos = {};
+
   /// The phone a guest booked with, so "مواعيدي" works without an account.
   String guestPhone = '';
 
@@ -80,6 +87,7 @@ class AppRepo extends ChangeNotifier {
     await _loadVisitTypes();
     await _repairSeededDefaults();
     await _loadBookings();
+    await _loadFileNos();
     await _repairBookingRefs();
     await _loadNotifications();
     final phone = await _getSetting('patient_phone');
@@ -259,6 +267,67 @@ class AppRepo extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ------------------------------------------------------- patient file ids
+
+  Future<void> _loadFileNos() async {
+    final rows = await _db.query('patients', where: 'deleted = 0');
+    final map = <String, int>{};
+    for (final r in rows) {
+      final no = r['file_no'] as int?;
+      final phone = (r['phone'] ?? '') as String;
+      if (no != null && phone.isNotEmpty) map[phone] = no;
+    }
+    _fileNos = map;
+  }
+
+  /// Her file number, or null when the record does not exist yet.
+  int? fileNoFor(String phone) => _fileNos[normalizePhone(phone)];
+
+  /// The next file number. It only ever moves forward, so a number is never
+  /// handed to two patients.
+  Future<int> _nextFileNo() async {
+    final stored = int.tryParse((await _getSetting('next_file_no')) ?? '') ?? 1;
+    final rows = await _db.rawQuery('SELECT MAX(file_no) AS m FROM patients');
+    final highest = (rows.first['m'] as int?) ?? 0;
+    final n = stored > highest ? stored : highest + 1;
+    await _setSetting('next_file_no', '${n + 1}');
+    return n;
+  }
+
+  /// Makes sure a patient record exists for this phone, with a file number, and
+  /// returns that number. A patient the clinic has never seen gets her record
+  /// here - so a walk-in or a first booking lands in «المرضى» at once.
+  Future<int?> ensurePatientRecord({required String name, required String phone}) async {
+    final p = normalizePhone(phone);
+    if (p.isEmpty) return null;
+    final rows = await _db.query('patients', where: 'phone = ? AND deleted = 0', whereArgs: [p], limit: 1);
+    if (rows.isNotEmpty) {
+      final existing = rows.first['file_no'] as int?;
+      if (existing != null) {
+        _fileNos[p] = existing;
+        return existing;
+      }
+      final n = await _nextFileNo();
+      await _db.update('patients', {'file_no': n, 'updated_at': nowIso()},
+          where: 'id = ?', whereArgs: [rows.first['id']]);
+      _fileNos[p] = n;
+      return n;
+    }
+    final n = await _nextFileNo();
+    await _db.insert('patients', {
+      'id': newId('pt'),
+      'name': name.trim(),
+      'phone': p,
+      'pass_hash': '',
+      'file_no': n,
+      'created_at': nowIso(),
+      'updated_at': nowIso(),
+      'deleted': 0,
+    });
+    _fileNos[p] = n;
+    return n;
+  }
+
   List<Booking> get pendingRequests {
     final list = bookings.where((b) => b.status == stPending || b.status == stReschedule).toList();
     list.sort((a, b) {
@@ -297,6 +366,7 @@ class AppRepo extends ChangeNotifier {
           visits: 1,
           upcoming: upcoming ? 1 : 0,
           lastDay: b.day,
+          fileNo: _fileNos[key],
         );
       } else {
         row.visits += 1;
@@ -305,6 +375,7 @@ class AppRepo extends ChangeNotifier {
           row.lastDay = b.day;
           row.name = b.patientName;
         }
+        row.fileNo ??= _fileNos[key];
       }
     }
     final list = byPhone.values.toList()
@@ -508,6 +579,7 @@ class AppRepo extends ChangeNotifier {
           : 'طلبك في ${dayLabel(parseDay(day))} الساعة ${timeLabel(b.time)} بانتظار تأكيد العيادة. رقم الحجز ${b.ref}.',
     );
     await _reloadBookings();
+    await ensurePatientRecord(name: b.patientName, phone: b.patientPhone);
     if (!waitlist) {
       // Ask for the notification permission here, at the moment she commits,
       // then put the two reminders on her own phone.
@@ -762,6 +834,7 @@ class AppRepo extends ChangeNotifier {
       createdAt: nowIso(),
     );
     await _db.insert('bookings', b.toRow());
+    await ensurePatientRecord(name: b.patientName, phone: b.patientPhone);
     await _reloadBookings();
     return b;
   }
@@ -928,17 +1001,32 @@ class AppRepo extends ChangeNotifier {
     if (p.length < 10) return 'رقم الموبايل غير صحيح';
     if (pass.length < 4) return 'كلمة السر ٤ أحرف على الأقل';
     final exists = await _db.query('patients', where: 'phone = ? AND deleted = 0', whereArgs: [p], limit: 1);
-    if (exists.isNotEmpty) return 'الرقم مسجل بالفعل. جرب تسجيل الدخول';
-    final id = newId('pt');
-    await _db.insert('patients', {
-      'id': id,
-      'name': name.trim(),
-      'phone': p,
-      'pass_hash': Db.hashPass(pass),
-      'created_at': nowIso(),
-      'updated_at': nowIso(),
-      'deleted': 0,
-    });
+    String id;
+    if (exists.isNotEmpty) {
+      // A record the clinic created from a booking has no password yet: this
+      // is the same woman signing up, so the account attaches to her file.
+      final hasPass = ((exists.first['pass_hash'] ?? '') as String).isNotEmpty;
+      if (hasPass) return 'الرقم مسجل بالفعل. جرب تسجيل الدخول';
+      id = exists.first['id'] as String;
+      await _db.update('patients', {
+        'name': name.trim(),
+        'pass_hash': Db.hashPass(pass),
+        'updated_at': nowIso(),
+      }, where: 'id = ?', whereArgs: [id]);
+    } else {
+      id = newId('pt');
+      await _db.insert('patients', {
+        'id': id,
+        'name': name.trim(),
+        'phone': p,
+        'pass_hash': Db.hashPass(pass),
+        'file_no': await _nextFileNo(),
+        'created_at': nowIso(),
+        'updated_at': nowIso(),
+        'deleted': 0,
+      });
+    }
+    await _loadFileNos();
     patient = Patient(id: id, name: name.trim(), phone: p);
     await _setSetting('patient_phone', p);
     notifyListeners();

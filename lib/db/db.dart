@@ -15,7 +15,7 @@ import '../models.dart';
 class Db {
   static Database? _db;
   static const dbName = 'clinic.db';
-  static const schemaVersion = 2;
+  static const schemaVersion = 3;
   static const salt = 'abdelhafez-clinic-v1';
 
   static String hashPass(String pass) => sha256.convert(utf8.encode('$salt|$pass')).toString();
@@ -42,13 +42,56 @@ class Db {
 
   /// v2 adds what the doctor's visit sheet needs: financial additions on a
   /// visit, the moment a patient was marked as arrived, and a login username
-  /// on a patient record.
+  /// on a patient record. v3 gives every patient a file number.
   static Future<void> _upgrade(Database db, int from, int to) async {
     if (from < 2) {
       await db.execute('ALTER TABLE bookings ADD COLUMN additions INTEGER DEFAULT 0');
       await db.execute('ALTER TABLE bookings ADD COLUMN arrived_at TEXT');
       await db.execute('ALTER TABLE patients ADD COLUMN username TEXT');
     }
+    if (from < 3) {
+      await db.execute('ALTER TABLE patients ADD COLUMN file_no INTEGER');
+      await _backfillFileNos(db);
+    }
+  }
+
+  /// Every patient the clinic has ever seen gets a file number: first the
+  /// records that already exist, in the order they were created, then a record
+  /// for each phone that only exists on a booking, in the order of its first
+  /// booking. Numbers are handed out once and never reused.
+  static Future<void> _backfillFileNos(Database db) async {
+    var n = 0;
+    final seen = <String>{};
+    final rows = await db.query('patients', orderBy: 'created_at ASC, id ASC');
+    for (final r in rows) {
+      n++;
+      final phone = (r['phone'] ?? '') as String;
+      if (phone.isNotEmpty) seen.add(phone);
+      await db.update('patients', {'file_no': n}, where: 'id = ?', whereArgs: [r['id']]);
+    }
+    final bookings = await db.query('bookings', orderBy: 'created_at ASC, id ASC');
+    for (final b in bookings) {
+      final phone = normalizePhone(((b['patient_phone'] ?? '') as String));
+      if (phone.isEmpty || seen.contains(phone)) continue;
+      seen.add(phone);
+      n++;
+      final now = nowIso();
+      await db.insert('patients', {
+        'id': newId('pt'),
+        'name': ((b['patient_name'] ?? '') as String).trim(),
+        'phone': phone,
+        'pass_hash': '',
+        'file_no': n,
+        'created_at': (b['created_at'] ?? now) as String,
+        'updated_at': now,
+        'deleted': 0,
+      });
+    }
+    await db.insert(
+      'settings',
+      {'key': 'next_file_no', 'value': '${n + 1}', 'updated_at': nowIso(), 'deleted': 0},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   static Future<void> _create(Database db, int version) async {
@@ -110,6 +153,7 @@ class Db {
       phone TEXT,
       pass_hash TEXT,
       username TEXT,
+      file_no INTEGER,
       created_at TEXT,
       updated_at TEXT,
       deleted INTEGER DEFAULT 0

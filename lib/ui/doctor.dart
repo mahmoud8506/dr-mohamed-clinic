@@ -1379,7 +1379,11 @@ class PatientHistoryPage extends StatelessWidget {
 
     return ScreenFrame(
       title: name,
-      subtitle: 'كل زيارات المريضة - ${prettyPhone(phone)}',
+      subtitle: [
+        if (repo.fileNoFor(phone) != null) 'ملف ${arNum(repo.fileNoFor(phone)!)}',
+        'كل زيارات المريضة',
+        prettyPhone(phone),
+      ].join(' - '),
       onBack: () => Navigator.pop(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1535,7 +1539,12 @@ class _DoctorPatientsPageState extends State<DoctorPatientsPage> {
                         children: [
                           Text(p.name, style: Txt.h3),
                           const SizedBox(height: 2),
-                          Text(prettyPhone(p.phone), style: Txt.tiny),
+                          Text(
+                            p.fileNo == null
+                                ? prettyPhone(p.phone)
+                                : 'ملف ${arNum(p.fileNo!)} - ${prettyPhone(p.phone)}',
+                            style: Txt.tiny,
+                          ),
                         ],
                       ),
                     ),
@@ -1741,7 +1750,11 @@ Future<void> showWalkInSheet(BuildContext context, String day) async {
                       const Icon(Icons.link_rounded, size: 15, color: Pal.green),
                       const SizedBox(width: 6),
                       Expanded(
-                        child: Text('مربوطة بسجل ${picked!.name} - ${arNum(picked!.visits)} زيارة', style: Txt.tiny),
+                        child: Text(
+                          'مربوطة بسجل ${picked!.name} - ${arNum(picked!.visits)} زيارة'
+                          '${picked!.fileNo == null ? '' : ' - ملف ${arNum(picked!.fileNo!)}'}',
+                          style: Txt.tiny,
+                        ),
                       ),
                       TextButton(
                         onPressed: () => setSheet(() {
