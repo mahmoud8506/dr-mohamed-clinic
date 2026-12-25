@@ -36,7 +36,13 @@ class _DoctorLoginPageState extends State<DoctorLoginPage> {
     final ok = await App.repo.loginDoctor(_pass.text);
     if (!mounted) return;
     setState(() => _busy = false);
-    if (!ok) setState(() => _error = 'كلمة المرور غير صحيحة');
+    if (!ok) {
+      setState(() => _error = 'كلمة المرور غير صحيحة');
+      return;
+    }
+    // The login page is a pushed route: pop back to the root so the doctor
+    // shell (which replaced the patient shell underneath) is what shows.
+    Navigator.popUntil(context, (r) => r.isFirst);
   }
 
   @override
@@ -51,11 +57,14 @@ class _DoctorLoginPageState extends State<DoctorLoginPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(color: Pal.greenSoft, borderRadius: BorderRadius.circular(16)),
-              child: const Icon(Icons.lock_outline_rounded, color: Pal.green, size: 26),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(color: Pal.greenSoft, borderRadius: BorderRadius.circular(16)),
+                child: const Icon(Icons.lock_outline_rounded, color: Pal.green, size: 26),
+              ),
             ),
             const SizedBox(height: 16),
             Text('كلمة المرور', style: Txt.h3),
