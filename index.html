@@ -41,6 +41,25 @@
       var s = document.querySelector('#loading .s');
       if (s) s.textContent = 'تعذر تشغيل التطبيق. أعد تحميل الصفحة.';
     });
+    // Real stages, not a spinner that says nothing: the app is about 5 MB, and
+    // on a slow phone connection that takes a while. Tell the truth, and offer
+    // the app itself when the browser is clearly struggling.
+    (function () {
+      var s = document.querySelector('#loading .s');
+      var hint = document.getElementById('loading-hint');
+      var steps = [
+        [0, 'بنجهّز التطبيق...'],
+        [4, 'بنحمّل ملفات التطبيق (حوالي ٥ ميجا)...'],
+        [12, 'الشبكة بطيئة شوية - استنى ثانية'],
+        [25, 'لو واقف على كده، جرّب واي فاي']
+      ];
+      steps.forEach(function (step) {
+        setTimeout(function () {
+          if (s && document.getElementById('loading')) s.textContent = step[1];
+          if (step[0] === 25 && hint) hint.style.display = 'block';
+        }, step[0] * 1000);
+      });
+    })();
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
