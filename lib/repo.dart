@@ -1184,11 +1184,11 @@ class AppRepo extends ChangeNotifier {
     final time = b.time.isEmpty ? 'قائمة انتظار' : timeLabel(b.time);
     return 'مرحباً ${b.patientName}،\n'
         'تم تأكيد موعدك في ${c.name}\n\n'
-        '📅 $date\n'
-        '🕐 $time\n'
-        '🩺 ${b.visitTypeName}\n'
-        '🔖 رقم الحجز: ${b.ref}\n\n'
-        '📍 ${c.address}\n\n'
+        'اليوم: $date\n'
+        'الساعة: $time\n'
+        'الزيارة: ${b.visitTypeName}\n'
+        'رقم الحجز: ${b.ref}\n\n'
+        'العنوان: ${c.address}\n\n'
         'للتعديل أو الإلغاء تواصل معنا على ${c.phone2}\n'
         '${c.doctor}';
   }

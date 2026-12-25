@@ -354,9 +354,15 @@ class _RequestCard extends StatelessWidget {
       ),
     );
     if (send == true) {
-      await launchUrl(
-        Uri.parse(waLink(b.patientPhone, repo.whatsappMessage(b, repo.clinic))),
-        mode: LaunchMode.externalApplication,
+      if (!context.mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => WhatsAppPreviewPage(
+            phone: b.patientPhone,
+            message: repo.whatsappMessage(b, repo.clinic),
+          ),
+        ),
       );
     }
   }
@@ -393,21 +399,52 @@ class _RequestCard extends StatelessWidget {
   }
 
   void _whatsapp(BuildContext context, Booking b) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => WhatsAppPreviewPage(booking: b)));
+    final repo = App.repo;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WhatsAppPreviewPage(
+          phone: b.patientPhone,
+          message: repo.whatsappMessage(b, repo.clinic),
+        ),
+      ),
+    );
   }
 }
 
-class WhatsAppPreviewPage extends StatelessWidget {
-  const WhatsAppPreviewPage({super.key, required this.booking});
-  final Booking booking;
+/// Every message the clinic sends on WhatsApp is written by the app and then
+/// shown here as editable text: the doctor changes the wording if he wants,
+/// and only what is in the box goes out.
+class WhatsAppPreviewPage extends StatefulWidget {
+  const WhatsAppPreviewPage({
+    super.key,
+    required this.phone,
+    required this.message,
+    this.subtitle = 'رسالة تأكيد الموعد',
+  });
+
+  final String phone;
+  final String message;
+  final String subtitle;
+
+  @override
+  State<WhatsAppPreviewPage> createState() => _WhatsAppPreviewPageState();
+}
+
+class _WhatsAppPreviewPageState extends State<WhatsAppPreviewPage> {
+  late final TextEditingController _ctrl = TextEditingController(text: widget.message);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final repo = App.repo;
-    final text = repo.whatsappMessage(booking, repo.clinic);
     return ScreenFrame(
       title: 'معاينة وإرسال واتساب',
-      subtitle: 'رسالة تأكيد الموعد',
+      subtitle: widget.subtitle,
       onBack: () => Navigator.pop(context),
       maxWidth: 560,
       child: Column(
@@ -423,11 +460,24 @@ class WhatsAppPreviewPage extends StatelessWidget {
                   children: [
                     const Icon(Icons.chat_outlined, size: 18, color: Pal.green),
                     const SizedBox(width: 8),
-                    Text('إلى ${prettyPhone(booking.patientPhone)}', style: Txt.tiny),
+                    Text('إلى ${prettyPhone(widget.phone)}', style: Txt.tiny),
                   ],
                 ),
-                const SizedBox(height: 12),
-                SelectableText(text, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 14.5, height: 1.7, color: Pal.ink)),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _ctrl,
+                  minLines: 8,
+                  maxLines: null,
+                  keyboardType: TextInputType.multiline,
+                  style: const TextStyle(fontFamily: 'Tajawal', fontSize: 14.5, height: 1.7, color: Pal.ink),
+                  decoration: const InputDecoration(
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text('تقدر تعدل الرسالة قبل الإرسال', style: Txt.tiny),
               ],
             ),
           ),
@@ -436,7 +486,7 @@ class WhatsAppPreviewPage extends StatelessWidget {
             label: 'إرسال على واتساب',
             icon: Icons.send_rounded,
             onTap: () => launchUrl(
-              Uri.parse(waLink(booking.patientPhone, text)),
+              Uri.parse(waLink(widget.phone, _ctrl.text)),
               mode: LaunchMode.externalApplication,
             ),
           ),
@@ -445,7 +495,7 @@ class WhatsAppPreviewPage extends StatelessWidget {
             label: 'نسخ الرسالة',
             icon: Icons.copy_rounded,
             onTap: () async {
-              await Clipboard.setData(ClipboardData(text: text));
+              await Clipboard.setData(ClipboardData(text: _ctrl.text));
               if (!context.mounted) return;
               showToast(context, 'تم نسخ الرسالة');
             },
@@ -617,11 +667,21 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                         if (!context.mounted) return;
                         showToast(context, 'تم تسجيل الزيارة');
                       } else if (v == 'remind') {
-                        final text = repo.reminderMessage(b, repo.clinic);
-                        await launchUrl(Uri.parse(waLink(b.patientPhone, text)));
-                      } else if (v == 'wa') {
                         if (!context.mounted) return;
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => WhatsAppPreviewPage(booking: b)));
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => WhatsAppPreviewPage(
+                              phone: b.patientPhone,
+                              message: repo.reminderMessage(b, repo.clinic),
+                              subtitle: 'تذكير بالموعد',
+                            ),
+                          ),
+                        );
+                      } else if (v == 'inroom') {
+                        await repo.markInRoom(b);
+                        if (!context.mounted) return;
+                        showToast(context, 'تم تسجيل دخولها حجرة الكشف');
                       } else if (v == 'call') {
                         await launchUrl(Uri.parse('tel:${prettyPhone(b.patientPhone)}'));
                       } else if (v == 'cancel') {
@@ -1916,8 +1976,15 @@ class NoShowPage extends StatelessWidget {
                     GhostButton(
                       label: 'واتساب',
                       height: 38,
-                      onTap: () => launchUrl(
-                        Uri.parse(waLink(b.patientPhone, App.repo.reminderMessage(b, App.repo.clinic))),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => WhatsAppPreviewPage(
+                            phone: b.patientPhone,
+                            message: App.repo.reminderMessage(b, App.repo.clinic),
+                            subtitle: 'تذكير بموعد فات',
+                          ),
+                        ),
                       ),
                     ),
                   ],
