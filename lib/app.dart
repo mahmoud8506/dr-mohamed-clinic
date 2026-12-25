@@ -19,6 +19,11 @@ class App {
   /// Set when the app was opened from the clinic's entrance code, so the
   /// arrival screen comes up instead of the home page.
   static bool openArrival = false;
+
+  /// Set on the first doctor launch on a device that has no sync token, so the
+  /// sync screen comes up once and he sets the clinic password there.
+  static bool openSync = false;
+  static bool syncAsked = false;
 }
 
 String waLink(String phone, String text) => 'https://wa.me/$phone?text=${Uri.encodeComponent(text)}';

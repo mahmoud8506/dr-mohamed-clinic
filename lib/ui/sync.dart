@@ -5,9 +5,9 @@ import '../models.dart';
 import '../theme.dart';
 import 'common.dart';
 
-/// «مزامنة» - the doctor pastes the address of the clinic's shared database
-/// and its key once, on each device. The key is stored on the device only; it
-/// is never written into the app itself.
+/// «مزامنة العيادة» - the first time on a device he sets the clinic's sync
+/// password and this device is enrolled; after that the device carries its own
+/// token and he can see the other devices and revoke any of them.
 class SyncPage extends StatefulWidget {
   const SyncPage({super.key});
 
@@ -16,42 +16,69 @@ class SyncPage extends StatefulWidget {
 }
 
 class _SyncPageState extends State<SyncPage> {
-  late final TextEditingController _url = TextEditingController(text: App.repo.syncUrl);
-  late final TextEditingController _key = TextEditingController(text: App.repo.syncKey);
+  final _pass = TextEditingController();
+  late final TextEditingController _name = TextEditingController(text: App.repo.syncDeviceName);
   bool _busy = false;
   String? _message;
   bool _ok = false;
+  List<Map<String, Object?>> _devices = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    if (App.repo.syncEnabled) _loadDevices();
+  }
 
   @override
   void dispose() {
-    _url.dispose();
-    _key.dispose();
+    _pass.dispose();
+    _name.dispose();
     super.dispose();
   }
 
-  Future<void> _save() async {
-    final repo = App.repo;
+  Future<void> _loadDevices() async {
+    try {
+      final list = await App.repo.listDevices();
+      if (!mounted) return;
+      setState(() => _devices = list);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _devices = const []);
+    }
+  }
+
+  Future<void> _connect() async {
     setState(() {
       _busy = true;
       _message = null;
     });
-    await repo.saveSync(url: _url.text, key: _key.text);
-    final err = await repo.syncNow();
+    final err = await App.repo.connectDevice(password: _pass.text, deviceName: _name.text);
+    if (!mounted) return;
+    if (err != null) {
+      setState(() {
+        _busy = false;
+        _ok = false;
+        _message = err;
+      });
+      return;
+    }
+    final syncErr = await App.repo.syncNow();
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _ok = err == null;
-      _message = err ?? 'تمت المزامنة';
+      _ok = syncErr == null;
+      _message = syncErr ?? 'الجهاز اتفعّل والمزامنة اشتغلت';
+      _pass.clear();
     });
+    await _loadDevices();
   }
 
   String get _lastSync {
     final at = App.repo.syncDoneAt;
     if (at == null) return 'لسه ما اتعملتش على الجهاز ده';
-    final d = at;
-    final h = d.hour.toString().padLeft(2, '0');
-    final m = d.minute.toString().padLeft(2, '0');
-    return 'آخر مزامنة ${arNum(d.day)}/${arNum(d.month)} الساعة $h:$m';
+    final h = at.hour.toString().padLeft(2, '0');
+    final m = at.minute.toString().padLeft(2, '0');
+    return 'آخر مزامنة ${arNum(at.day)}/${arNum(at.month)} الساعة $h:$m';
   }
 
   @override
@@ -59,100 +86,173 @@ class _SyncPageState extends State<SyncPage> {
     final repo = App.repo;
     return ScreenFrame(
       title: 'مزامنة العيادة',
-      subtitle: 'جهاز الطبيب والسكرتيرة والويب على نفس البيانات',
+      subtitle: 'جهاز الطبيب والسكرتيرة على نفس البيانات',
       onBack: () => Navigator.pop(context),
       maxWidth: 680,
       child: AnimatedBuilder(
         animation: repo,
         builder: (context, _) {
+          final linked = repo.syncEnabled;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               CardBox(
-                color: repo.syncEnabled ? Pal.greenSoft : Pal.amberSoft,
+                color: linked ? Pal.greenSoft : Pal.amberSoft,
                 border: false,
                 child: Row(
                   children: [
-                    Icon(repo.syncEnabled ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
-                        color: repo.syncEnabled ? Pal.green : Pal.amber, size: 20),
+                    Icon(linked ? Icons.verified_user_outlined : Icons.lock_outline_rounded,
+                        color: linked ? Pal.green : Pal.amber, size: 20),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(repo.syncEnabled ? 'المزامنة متظبطة' : 'المزامنة مش متظبطة',
+                          Text(linked ? 'الجهاز ده متفعّل' : 'الجهاز ده مش متفعّل',
                               style: Txt.h3),
                           const SizedBox(height: 2),
                           Text(
-                            repo.syncError.isNotEmpty ? repo.syncError : _lastSync,
+                            repo.syncError.isNotEmpty ? repo.syncError : (linked ? '${repo.syncDeviceName} - $_lastSync' : 'اكتب كلمة سر المزامنة تحت'),
                             style: Txt.tiny,
                           ),
                         ],
                       ),
                     ),
                     if (repo.syncing)
-                      const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Pal.green),
-                      ),
+                      const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Pal.green)),
                   ],
                 ),
               ),
               const SizedBox(height: 14),
-              CardBox(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const FieldLabel('عنوان المزامنة'),
-                    AppInput(controller: _url, hint: 'https://…/api/sync'),
-                    const SizedBox(height: 14),
-                    const FieldLabel('مفتاح المزامنة'),
-                    AppInput(controller: _key, hint: '••••••', obscure: true),
-                    const SizedBox(height: 8),
-                    Text(
-                      'المفتاح بيتخزن على الجهاز بس. لو ضاع، يتعمل واحد جديد من لوحة الاستضافة ويتحط هنا في كل الأجهزة.',
-                      style: Txt.tiny,
-                    ),
-                    if (_message != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        _message!,
-                        style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 13,
-                            color: _ok ? Pal.green : Pal.red,
-                            fontWeight: FontWeight.w700),
+              if (!linked) ...[
+                CardBox(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('تفعيل المزامنة على الجهاز ده', style: Txt.h2),
+                      const SizedBox(height: 4),
+                      Text('كلمة السر دي هي مفتاح العيادة: بيها بتتفعّل الأجهزة، وبتتغير من لوحة الاستضافة لو احتجت.',
+                          style: Txt.small),
+                      const SizedBox(height: 16),
+                      const FieldLabel('كلمة سر المزامنة'),
+                      AppInput(controller: _pass, hint: '٦ أحرف على الأقل', obscure: true),
+                      const SizedBox(height: 14),
+                      const FieldLabel('اسم الجهاز'),
+                      AppInput(controller: _name, hint: 'موبايل الطبيب، تابلت الاستقبال…'),
+                      if (_message != null) ...[
+                        const SizedBox(height: 12),
+                        Text(_message!,
+                            style: TextStyle(
+                                fontFamily: 'Cairo', fontSize: 13, color: _ok ? Pal.green : Pal.red, fontWeight: FontWeight.w700)),
+                      ],
+                      const SizedBox(height: 18),
+                      PrimaryButton(
+                        label: _busy ? 'جاري التفعيل...' : 'تفعيل الجهاز',
+                        icon: Icons.link_rounded,
+                        enabled: !_busy,
+                        onTap: _connect,
                       ),
                     ],
-                    const SizedBox(height: 18),
-                    PrimaryButton(
-                      label: _busy ? 'جاري الاتصال...' : 'حفظ واختبار الاتصال',
-                      icon: Icons.sync_rounded,
-                      enabled: !_busy,
-                      onTap: _save,
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+              ] else ...[
+                CardBox(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.phone_android_rounded, size: 18, color: Pal.green),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(repo.syncDeviceName, style: Txt.h3)),
+                          Text('الجهاز ده', style: Txt.tiny),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      GhostButton(
+                        label: 'مزامنة الآن',
+                        icon: Icons.refresh_rounded,
+                        onTap: _busy
+                            ? null
+                            : () async {
+                                setState(() => _busy = true);
+                                final err = await repo.syncNow();
+                                if (!mounted) return;
+                                setState(() {
+                                  _busy = false;
+                                  _ok = err == null;
+                                  _message = err ?? 'تمت المزامنة';
+                                });
+                                await _loadDevices();
+                              },
+                      ),
+                      const SizedBox(height: 8),
+                      if (_message != null)
+                        Text(_message!,
+                            style: TextStyle(
+                                fontFamily: 'Cairo', fontSize: 13, color: _ok ? Pal.green : Pal.red, fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                CardBox(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('الأجهزة المتفعّلة', style: Txt.h3),
+                      const SizedBox(height: 4),
+                      Text('أي جهاز تقدر توقفه من هنا، وبعدها مش هيقدر يزامن تاني.', style: Txt.tiny),
+                      const SizedBox(height: 10),
+                      if (_devices.isEmpty)
+                        Text('جاري التحميل...', style: Txt.small)
+                      else
+                        for (final d in _devices) ...[
+                          Row(
+                            children: [
+                              Icon(
+                                (d['revoked'] == true) ? Icons.block_rounded : Icons.smartphone_rounded,
+                                size: 18,
+                                color: (d['revoked'] == true) ? Pal.muted : Pal.green,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('${d['device_name'] ?? ''}${d['current'] == true ? ' (الجهاز ده)' : ''}', style: Txt.body),
+                                    if ((d['last_seen'] ?? '') != '')
+                                      Text('آخر ظهور ${_shortTime('${d['last_seen']}')}', style: Txt.tiny),
+                                  ],
+                                ),
+                              ),
+                              if (d['current'] != true && d['revoked'] != true)
+                                TextButton(
+                                  onPressed: () async {
+                                    final ok = await confirmDialog(
+                                      context,
+                                      title: 'إيقاف الجهاز',
+                                      body: 'الجهاز «${d['device_name']}» هيتوقف عن المزامنة لحد ما يتفعّل من جديد بكلمة السر.',
+                                      yes: 'إيقاف',
+                                      no: 'رجوع',
+                                    );
+                                    if (!ok) return;
+                                    final err = await repo.revokeDevice('${d['device_id']}');
+                                    if (!mounted) return;
+                                    showToast(context, err ?? 'تم إيقاف الجهاز');
+                                    await _loadDevices();
+                                  },
+                                  child: const Text('إيقاف',
+                                      style: TextStyle(fontFamily: 'Cairo', color: Pal.red, fontWeight: FontWeight.w700)),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                        ],
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
-              GhostButton(
-                label: 'مزامنة الآن',
-                icon: Icons.refresh_rounded,
-                onTap: _busy || !repo.syncEnabled
-                    ? null
-                    : () async {
-                        setState(() => _busy = true);
-                        final err = await repo.syncNow();
-                        if (!mounted) return;
-                        setState(() {
-                          _busy = false;
-                          _ok = err == null;
-                          _message = err ?? 'تمت المزامنة';
-                        });
-                      },
-              ),
-              const SizedBox(height: 18),
               CardBox(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,7 +263,7 @@ class _SyncPageState extends State<SyncPage> {
                       '• الشغل بيتحفظ على الجهاز الأول، فالعيادة شغالة عادي من غير إنترنت.\n'
                       '• أول ما النت يرجع، اللي اتغير بيطلع للسيرفر واللي اتغير على الأجهزة التانية بينزل هنا.\n'
                       '• لو جهازين عدلوا نفس الحاجة، الأحدث هو اللي بيفضل.\n'
-                      '• كلمات المرور والجلسات مش بتتنقل بين الأجهزة؛ كل جهاز بيدخل بحسابه.',
+                      '• مفيش مفتاح للعيادة جوه التطبيق: كل جهاز ليه توكن خاص، ويتوقف من هنا في أي وقت.',
                       style: Txt.small,
                     ),
                   ],
@@ -174,5 +274,13 @@ class _SyncPageState extends State<SyncPage> {
         },
       ),
     );
+  }
+
+  String _shortTime(String iso) {
+    final d = DateTime.tryParse(iso)?.toLocal();
+    if (d == null) return '';
+    final h = d.hour.toString().padLeft(2, '0');
+    final m = d.minute.toString().padLeft(2, '0');
+    return '${arNum(d.day)}/${arNum(d.month)} $h:$m';
   }
 }

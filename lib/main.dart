@@ -15,6 +15,7 @@ import 'ui/common.dart';
 import 'ui/doctor.dart';
 import 'ui/login.dart';
 import 'ui/patient_home.dart';
+import 'ui/sync.dart';
 import 'ui/visits.dart';
 
 Future<void> main() async {
@@ -118,6 +119,16 @@ class _RootPageState extends State<RootPage> {
         }
         if (App.repo.doctorIn) {
           _openBackupIfAsked();
+          // First run on this device: the clinic password once, so the device
+          // is enrolled before anything is written.
+          if (App.repo.syncReady && !App.repo.syncEnabled && !App.syncAsked) {
+            App.syncAsked = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              final nav = App.navKey.currentState;
+              if (nav == null) return;
+              nav.push(MaterialPageRoute(builder: (_) => const SyncPage()));
+            });
+          }
           return const DoctorShell();
         }
         // A sign-out always lands on the login screen, whatever was open

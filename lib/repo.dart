@@ -1786,7 +1786,6 @@ class AppRepo extends ChangeNotifier {
   static const String defaultSyncUrl = String.fromEnvironment('SYNC_URL');
 
   String syncUrl = '';
-  String syncKey = '';
   String syncLastAt = '';
   String syncPushedAt = '';
   String syncError = '';
@@ -1796,7 +1795,16 @@ class AppRepo extends ChangeNotifier {
   Timer? _syncPeriodic;
   bool _applyingRemote = false;
 
-  bool get syncEnabled => syncUrl.isNotEmpty && syncKey.isNotEmpty;
+  /// This device's own token from the clinic server, kept on the device only.
+  /// There is no clinic-wide key anywhere in the app: a token can be revoked
+  /// on its own, and a stolen phone cannot open the clinic's database.
+  String syncToken = '';
+  String syncDeviceId = '';
+  String syncDeviceName = '';
+  bool syncNeedsLogin = false;
+
+  bool get syncEnabled => syncUrl.isNotEmpty && syncToken.isNotEmpty;
+  bool get syncReady => syncUrl.isNotEmpty;
 
   /// Every write ends in notifyListeners, so this is the one place that knows
   /// something changed: the push is scheduled a couple of seconds later, off
@@ -1815,40 +1823,146 @@ class AppRepo extends ChangeNotifier {
 
   Future<void> loadSyncSettings() async {
     syncUrl = await _getSetting('sync_url') ?? '';
-    syncKey = await _getSetting('sync_key') ?? '';
-    // First run on a device: take the address and key the build carries.
+    // The address the build carries, so he never types it.
     if (syncUrl.isEmpty && defaultSyncUrl.isNotEmpty) {
       syncUrl = defaultSyncUrl;
       await _setSetting('sync_url', syncUrl);
     }
+    syncToken = await _getSetting('sync_token') ?? '';
+    syncDeviceId = await _getSetting('sync_device_id') ?? '';
+    syncDeviceName = await _getSetting('sync_device_name') ?? '';
+    if (syncDeviceName.isEmpty) {
+      syncDeviceName = _suggestDeviceName();
+      await _setSetting('sync_device_name', syncDeviceName);
+    }
     syncLastAt = await _getSetting('sync_last_at') ?? '';
     syncPushedAt = await _getSetting('sync_pushed_at') ?? '';
-    if (syncEnabled && _syncPeriodic == null) {
-      _syncPeriodic = Timer.periodic(const Duration(seconds: 60), (_) => syncNow(silent: true));
+    syncNeedsLogin = syncToken.isEmpty;
+    _startSyncClock();
+  }
+
+  /// A short name for this device, so he can tell them apart in the list.
+  String _suggestDeviceName() {
+    final platform = defaultTargetPlatform.name;
+    final tag = newId('').split('').reversed.take(4).join();
+    final who = platform == 'android' ? 'أندرويد' : (platform == 'iOS' ? 'آيفون' : 'جهاز');
+    return '$who $tag';
+  }
+
+  void _startSyncClock() {
+    if (!syncReady) return;
+    _syncPeriodic ??= Timer.periodic(const Duration(seconds: 60), (_) {
+      if (syncEnabled) syncNow(silent: true);
+    });
+  }
+
+  /// One call covers the first device and every later one: the server enrols
+  /// it if the password matches what the clinic set, and hands back a token.
+  Future<String?> connectDevice({required String password, required String deviceName}) async {
+    if (syncUrl.isEmpty) return 'عنوان المزامنة مش متظبط';
+    if (password.trim().length < 6) return 'كلمة السر ٦ أحرف على الأقل';
+    final name = deviceName.trim().isEmpty ? _suggestDeviceName() : deviceName.trim();
+    syncError = '';
+    try {
+      final res = await http
+          .post(
+            Uri.parse(_endpoint('device-claim')),
+            headers: {'content-type': 'application/json'},
+            body: jsonEncode({'password': password, 'device_name': name}),
+          )
+          .timeout(const Duration(seconds: 25));
+      final body = res.body.isEmpty ? <String, Object?>{} : (jsonDecode(res.body) as Map<String, Object?>);
+      if (res.statusCode == 400) {
+        syncError = 'كلمة السر قصيرة - ٦ أحرف على الأقل';
+        return syncError;
+      }
+      if (res.statusCode == 401) {
+        syncError = 'كلمة السر غلط';
+        return syncError;
+      }
+      if (res.statusCode != 200) {
+        syncError = 'السيرفر رد بـ ${res.statusCode}';
+        return syncError;
+      }
+      syncToken = (body['token'] ?? '') as String;
+      syncDeviceId = (body['device_id'] ?? '') as String;
+      syncDeviceName = (body['device_name'] ?? name) as String;
+      await _setSetting('sync_token', syncToken);
+      await _setSetting('sync_device_id', syncDeviceId);
+      await _setSetting('sync_device_name', syncDeviceName);
+      syncNeedsLogin = false;
+      _startSyncClock();
+      notifyListeners();
+      return null;
+    } catch (e) {
+      syncError = 'تعذر الاتصال بالسيرفر';
+      return syncError;
     }
   }
 
-  Future<void> saveSync({required String url, required String key}) async {
-    syncUrl = url.trim();
-    syncKey = key.trim();
-    syncError = '';
-    await _setSetting('sync_url', syncUrl);
-    await _setSetting('sync_key', syncKey);
-    if (syncEnabled) {
-      _syncPeriodic ??= Timer.periodic(const Duration(seconds: 60), (_) => syncNow(silent: true));
-      _scheduleSync();
-    } else {
-      _syncPeriodic?.cancel();
-      _syncPeriodic = null;
-    }
+  /// Drops this device's token, so the next sync asks for the password again.
+  Future<void> forgetDevice() async {
+    syncToken = '';
+    syncDeviceId = '';
+    syncNeedsLogin = true;
+    await _setSetting('sync_token', '');
+    await _setSetting('sync_device_id', '');
     notifyListeners();
+  }
+
+  /// The other devices the clinic has enrolled, for the devices screen.
+  Future<List<Map<String, Object?>>> listDevices() async {
+    if (!syncEnabled) return const [];
+    final res = await http.get(Uri.parse(_endpoint('devices')), headers: _authHeaders()).timeout(const Duration(seconds: 20));
+    if (res.statusCode == 401) {
+      await _onUnauthorized();
+      return const [];
+    }
+    if (res.statusCode != 200) return const [];
+    final body = jsonDecode(res.body) as Map<String, Object?>;
+    return ((body['devices'] as List?) ?? const []).map((e) => Map<String, Object?>.from(e as Map)).toList();
+  }
+
+  Future<String?> revokeDevice(String deviceId) async {
+    if (!syncEnabled) return 'المزامنة مش متظبطة';
+    try {
+      final res = await http
+          .post(Uri.parse(_endpoint('devices/revoke')), headers: _authHeaders(), body: jsonEncode({'device_id': deviceId}))
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 401) {
+        await _onUnauthorized();
+        return 'الجهاز ده محتاج تسجيل دخول تاني';
+      }
+      if (res.statusCode != 200) return 'السيرفر رد بـ ${res.statusCode}';
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return 'تعذر الاتصال بالسيرفر';
+    }
+  }
+
+  /// `/sync` → `/device-claim`, `/devices`, … on the same host.
+  String _endpoint(String path) {
+    final base = syncUrl.replaceAll(RegExp(r'/sync/?$'), '');
+    return '$base/$path';
+  }
+
+  Map<String, String> _authHeaders() => {
+        'content-type': 'application/json',
+        'authorization': 'Bearer $syncToken',
+      };
+
+  /// The server refused this device: it was revoked, or its token is gone.
+  Future<void> _onUnauthorized() async {
+    await forgetDevice();
+    syncError = 'الجهاز ده محتاج تسجيل دخول تاني بكلمة سر المزامنة';
   }
 
   /// One round: send what changed here, take what changed elsewhere. Returns
   /// null on success, or a line for the screen explaining what stopped it.
   Future<String?> syncNow({bool silent = false}) async {
     if (syncing) return null;
-    if (!syncEnabled) return 'المزامنة مش متظبطة';
+    if (!syncEnabled) return 'الجهاز مش متفعّل للمزامنة - اكتب كلمة سر المزامنة';
     syncing = true;
     syncError = '';
     if (!silent) notifyListeners();
@@ -1857,12 +1971,12 @@ class AppRepo extends ChangeNotifier {
       final res = await http
           .post(
             Uri.parse(syncUrl),
-            headers: {'content-type': 'application/json', 'x-sync-key': syncKey},
+            headers: _authHeaders(),
             body: jsonEncode({'since': syncLastAt.isEmpty ? null : syncLastAt, 'rows': outgoing}),
           )
           .timeout(const Duration(seconds: 25));
       if (res.statusCode == 401) {
-        syncError = 'مفتاح المزامنة غير صحيح';
+        await _onUnauthorized();
         return syncError;
       }
       if (res.statusCode != 200) {

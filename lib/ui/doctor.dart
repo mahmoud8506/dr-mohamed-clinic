@@ -1194,9 +1194,11 @@ class _DoctorAdminPageState extends State<DoctorAdminPage> {
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EntranceQrPage())),
         ),
         _AdminTile(
-          icon: Icons.sync_rounded,
+          icon: repo.syncEnabled ? Icons.sync_rounded : Icons.sync_problem_rounded,
           title: 'مزامنة العيادة',
-          subtitle: 'جهاز الطبيب والسكرتيرة على نفس البيانات',
+          subtitle: repo.syncEnabled
+              ? 'جهاز الطبيب والسكرتيرة على نفس البيانات'
+              : 'الجهاز ده محتاج تفعيل بكلمة سر المزامنة',
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SyncPage())),
         ),
         _AdminTile(
