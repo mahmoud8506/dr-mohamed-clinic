@@ -5,6 +5,7 @@ import '../models.dart';
 import '../theme.dart';
 import 'common.dart';
 import 'doctor.dart';
+import 'sync.dart';
 
 /// The first screen: her account, a guest entry, or the clinic side.
 class LoginPage extends StatefulWidget {
@@ -130,6 +131,23 @@ class _LoginPageState extends State<LoginPage> {
                         MaterialPageRoute(builder: (_) => const DoctorLoginPage()),
                       ),
                       child: const Text('دخول إدارة العيادة',
+                          style: TextStyle(fontFamily: 'Cairo', fontSize: 12.5, color: Pal.muted)),
+                    ),
+                  ),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const SyncPage()),
+                        );
+                        // A device that has just been activated needs the
+                        // clinic's own data before anyone can sign in with the
+                        // clinic's password.
+                        if (App.repo.syncEnabled) await App.repo.syncNow(silent: true);
+                      },
+                      icon: const Icon(Icons.sync_rounded, size: 17, color: Pal.muted),
+                      label: const Text('مزامنة العيادة',
                           style: TextStyle(fontFamily: 'Cairo', fontSize: 12.5, color: Pal.muted)),
                     ),
                   ),

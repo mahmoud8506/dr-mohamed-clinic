@@ -2437,6 +2437,11 @@ class AppRepo extends ChangeNotifier {
         // instance - would otherwise never leave this device.
         final keys = _syncedSettings.map((_) => '?').join(', ');
         rows = await _db.query('settings', where: 'key IN ($keys)', whereArgs: [..._syncedSettings]);
+        // A device that has just been set up holds the seeded default password,
+        // stamped a minute ago. Sending it would overwrite the clinic's real
+        // one on the server and lock the doctor out everywhere. It never goes up.
+        final seeded = Db.hashPass('1234');
+        rows = rows.where((r) => !(r['key'] == 'doctor_pass' && (r['value'] ?? '') == seeded)).toList();
       } else {
         rows = await _db.query(t, where: where, whereArgs: args);
       }
@@ -2485,7 +2490,13 @@ class AppRepo extends ChangeNotifier {
             continue;
           }
           final mine = (local.first[version] ?? '') as String;
-          if (incoming.compareTo(mine) > 0) {
+          // The seeded default is not an edit: a device that has just been set
+          // up must take the clinic's real password even though its own row is
+          // stamped later. Otherwise a new browser could never log in with it.
+          final seededDefault = table == 'settings' &&
+              row['key'] == 'doctor_pass' &&
+              (local.first['value'] ?? '') == Db.hashPass('1234');
+          if (incoming.compareTo(mine) > 0 || seededDefault) {
             await _db.update(table, row, where: '$pk = ?', whereArgs: [id]);
             changed = true;
           }
