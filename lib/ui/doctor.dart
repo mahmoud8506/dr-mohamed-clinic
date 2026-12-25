@@ -597,6 +597,30 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
   /// answers in the same frame instead of after the database.
   final Map<String, String> _pending = {};
 
+  /// Her place among the women in the clinic, computed from the list on screen.
+  /// Whoever is in the examination room is first, then the doctor's order, then
+  /// the order they arrived.
+  Map<String, int> _numbers(List<Booking> list) {
+    final queue = list.where((x) {
+      final s = _pending[x.id] ?? x.status;
+      return s == stInRoom || s == stArrived;
+    }).toList();
+    queue.sort((a, b) {
+      final sa = _pending[a.id] ?? a.status;
+      final sb = _pending[b.id] ?? b.status;
+      final ra = sa == stInRoom ? 0 : 1;
+      final rb = sb == stInRoom ? 0 : 1;
+      if (ra != rb) return ra.compareTo(rb);
+      final pa = a.queuePos;
+      final pb = b.queuePos;
+      if (pa != null && pb != null && pa != pb) return pa.compareTo(pb);
+      if (pa != null && pb == null) return -1;
+      if (pa == null && pb != null) return 1;
+      return a.arrivedAt.compareTo(b.arrivedAt);
+    });
+    return {for (var i = 0; i < queue.length; i++) queue[i].id: i + 1};
+  }
+
   /// Flip the chip now, write behind it, and put it back if the write fails.
   Future<void> _changeState(
       Booking b, String status, Future<void> Function() write, String done) async {
@@ -636,6 +660,10 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
   Widget build(BuildContext context) {
     final repo = App.repo;
     final list = repo.bookingsOn(_day);
+    // The queue numbers are computed here, from the list on screen and the
+    // states being shown, so a woman entering the room renumbers everyone in
+    // the same frame - a number is never left stale.
+    final numbers = _numbers(list);
     final counted =
         list.where((b) => b.status == stAccepted || b.status == stCompleted || b.status == stArrived || b.status == stInRoom).toList();
     final income = counted.fold<int>(0, (s, b) => s + b.total);
@@ -790,14 +818,14 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                       ],
                     ),
                   ),
-                  if ((b.status == stArrived || b.status == stInRoom) && _queueNumber(b) != null) ...[
+                  if (numbers[b.id] != null) ...[
                     Container(
                       width: 38,
                       height: 38,
                       alignment: Alignment.center,
                       decoration: const BoxDecoration(color: Pal.green, shape: BoxShape.circle),
                       child: Text(
-                        arNum(_queueNumber(b)),
+                        arNum(numbers[b.id]),
                         style: const TextStyle(
                             fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white),
                       ),
