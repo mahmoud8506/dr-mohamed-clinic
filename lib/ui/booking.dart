@@ -56,12 +56,6 @@ class _VisitTypePageState extends State<VisitTypePage> {
                       ],
                     ),
                   ),
-                  Text(priceLabel(t.price),
-                      style: TextStyle(
-                          fontFamily: 'Tajawal',
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: t.price == null ? Pal.muted : Pal.green)),
                 ],
               ),
             ),
@@ -376,7 +370,6 @@ class SummaryCard extends StatelessWidget {
           const SizedBox(height: 8),
           KeyValueRow(icon: Icons.schedule_outlined, value: time == null ? 'اختر وقتاً' : timeLabel(time!), label: 'الوقت'),
           const SizedBox(height: 8),
-          KeyValueRow(icon: Icons.payments_outlined, value: priceLabel(type.price), label: 'قيمة الزيارة'),
           const SizedBox(height: 16),
           PrimaryButton(
             label: reschedule ? 'إرسال طلب التعديل' : 'متابعة',
@@ -562,8 +555,6 @@ class BookingDonePage extends StatelessWidget {
                 const SizedBox(height: 8),
                 KeyValueRow(icon: Icons.schedule_outlined, value: timeLabel(booking.time), label: 'الوقت'),
                 const SizedBox(height: 8),
-                if (booking.price != null)
-                  KeyValueRow(icon: Icons.payments_outlined, value: priceLabel(booking.price), label: 'قيمة الزيارة'),
                 const SizedBox(height: 20),
                 PrimaryButton(
                   label: 'مواعيدي',
