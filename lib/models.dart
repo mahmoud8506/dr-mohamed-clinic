@@ -63,6 +63,48 @@ String timeLabel(String hhmmStr) {
   return '${arNum(h12)}$mins $suffix';
 }
 
+/// Booking reference pieces.
+///
+/// The reference a patient keeps is the slot letter, the weekday digit and a
+/// two digit sequence: A-101 is the first Saturday booking in the 3-5 slot.
+/// A = 3:00-5:00 pm, B = 5:00-7:00 pm, C = 7:00-8:00 pm.
+String refSlotLetter(String time) {
+  if (time.isEmpty) return 'A';
+  final m = minutesOf(time);
+  if (m >= 19 * 60) return 'C';
+  if (m >= 17 * 60) return 'B';
+  return 'A';
+}
+
+/// Saturday 1, Sunday 2, Monday 3, Tuesday 4, Wednesday 5.
+int refDayDigit(DateTime d) {
+  switch (d.weekday) {
+    case DateTime.saturday:
+      return 1;
+    case DateTime.sunday:
+      return 2;
+    case DateTime.monday:
+      return 3;
+    case DateTime.tuesday:
+      return 4;
+    case DateTime.wednesday:
+      return 5;
+    case DateTime.thursday:
+      return 6;
+    default:
+      return 7;
+  }
+}
+
+/// The head of a booking reference, e.g. "A-1". A waitlist request has no slot
+/// yet, so it takes W and its weekday digit.
+String refHead(String day, String time) =>
+    '${time.isEmpty ? 'W' : refSlotLetter(time)}-${refDayDigit(parseDay(day))}';
+
+String refWithSeq(String head, int seq) => '$head${seq.toString().padLeft(2, '0')}';
+
+final RegExp refPattern = RegExp(r'^([ABCW])-([1-7])(\d{2,})$');
+
 String newId(String prefix) {
   final micros = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
   final rnd = DateTime.now().hashCode.toRadixString(36).replaceAll('-', '');

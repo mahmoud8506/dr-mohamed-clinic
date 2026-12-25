@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
@@ -31,14 +30,13 @@ class AppRepo extends ChangeNotifier {
 
   String get activePhone => patient?.phone ?? guestPhone;
 
-  final Random _rnd = Random.secure();
-
   Future<void> init() async {
     _db = await Db.open();
     await _loadSettings();
     await _loadVisitTypes();
     await _repairSeededDefaults();
     await _loadBookings();
+    await _repairBookingRefs();
     await _loadNotifications();
     final phone = await _getSetting('patient_phone');
     if (phone != null && phone.isNotEmpty) {
@@ -265,13 +263,43 @@ class AppRepo extends ChangeNotifier {
 
   bool dayIsFull(String day, int durationMin) => slotsFor(day, durationMin).isEmpty;
 
-  String _newRef() {
-    for (var i = 0; i < 60; i++) {
-      final n = 1000 + _rnd.nextInt(9000);
-      final ref = 'A-$n';
-      if (!bookings.any((b) => b.ref == ref)) return ref;
+  /// Next free reference for a day and slot: letter + weekday digit + a two
+  /// digit sequence that restarts at 01 for every day and slot.
+  String _newRef(String day, String time) {
+    final head = refHead(day, time);
+    var max = 0;
+    for (final b in bookings) {
+      if (!b.ref.startsWith(head)) continue;
+      final seq = int.tryParse(b.ref.substring(head.length));
+      if (seq != null && seq > max) max = seq;
     }
-    return 'A-${DateTime.now().millisecondsSinceEpoch % 10000}';
+    return refWithSeq(head, max + 1);
+  }
+
+  /// One-time renumbering so a phone that already holds bookings ends up on
+  /// the same scheme as a fresh install. Runs in day, slot and creation order,
+  /// and only once.
+  Future<void> _repairBookingRefs() async {
+    if (await _getSetting('refs_v2') == '1') return;
+    final sorted = [...bookings]..sort((a, b) {
+        final d = a.day.compareTo(b.day);
+        if (d != 0) return d;
+        final t = a.time.compareTo(b.time);
+        if (t != 0) return t;
+        return a.createdAt.compareTo(b.createdAt);
+      });
+    final counters = <String, int>{};
+    for (final b in sorted) {
+      final head = refHead(b.day, b.time);
+      final n = (counters[head] ?? 0) + 1;
+      counters[head] = n;
+      final ref = refWithSeq(head, n);
+      if (b.ref == ref) continue;
+      await _db.update('bookings', {'ref': ref, 'updated_at': nowIso()},
+          where: 'id = ?', whereArgs: [b.id]);
+    }
+    await _loadBookings();
+    await _setSetting('refs_v2', '1');
   }
 
   Future<Booking> createBooking({
@@ -285,7 +313,7 @@ class AppRepo extends ChangeNotifier {
   }) async {
     final b = Booking(
       id: newId('bk'),
-      ref: _newRef(),
+      ref: _newRef(day, waitlist ? '' : time),
       patientId: patient?.phone == phone ? patient?.id : null,
       patientName: name.trim(),
       patientPhone: normalizePhone(phone),
