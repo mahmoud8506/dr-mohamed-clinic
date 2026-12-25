@@ -269,7 +269,18 @@ class AppRepo extends ChangeNotifier {
     final list = bookings
         .where((b) => b.day == day && (b.status == stAccepted || b.status == stPending || b.status == stCompleted || b.status == stArrived))
         .toList();
-    list.sort((a, b) => a.time.compareTo(b.time));
+    // Whoever has arrived keeps the front of the queue, in arrival order; the
+    // rest follow by appointment time. A walk-in added now lands after them.
+    list.sort((a, b) {
+      final aa = a.arrivedAt.isEmpty ? 1 : 0;
+      final bb = b.arrivedAt.isEmpty ? 1 : 0;
+      if (aa != bb) return aa.compareTo(bb);
+      if (aa == 0) {
+        final c = a.arrivedAt.compareTo(b.arrivedAt);
+        if (c != 0) return c;
+      }
+      return a.time.compareTo(b.time);
+    });
     return list;
   }
 
@@ -610,6 +621,36 @@ class AppRepo extends ChangeNotifier {
       body: 'تعذر نقل موعدك. موعدك ${dayLabel(parseDay(b.day))} الساعة ${timeLabel(b.time)} كما هو.',
     );
     await _reloadBookings();
+  }
+
+  /// A patient who walked in without booking: added straight into a free slot
+  /// of today, already marked as arrived, with a reference from the same
+  /// scheme.
+  Future<Booking> addWalkIn({
+    required String name,
+    required String phone,
+    required VisitType type,
+    required String day,
+    required String time,
+  }) async {
+    final b = Booking(
+      id: newId('bk'),
+      ref: _newRef(day, time),
+      patientName: name.trim(),
+      patientPhone: normalizePhone(phone),
+      visitTypeId: type.id,
+      visitTypeName: type.name,
+      day: day,
+      time: time,
+      durationMin: type.durationMin,
+      price: type.price,
+      status: stArrived,
+      arrivedAt: nowIso(),
+      createdAt: nowIso(),
+    );
+    await _db.insert('bookings', b.toRow());
+    await _reloadBookings();
+    return b;
   }
 
   /// The doctor correcting a visit: its type, its price, and any additions.

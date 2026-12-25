@@ -502,6 +502,12 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
             ),
           ],
         ),
+        const SizedBox(height: 12),
+        GhostButton(
+          label: 'حجز سريع - مريضة جاءت بدون حجز',
+          icon: Icons.person_add_alt_1_outlined,
+          onTap: () => showWalkInSheet(context, _day),
+        ),
         const SizedBox(height: 16),
         if (list.isEmpty)
           const EmptyState(icon: Icons.event_busy_outlined, title: 'لا مواعيد في هذا اليوم', body: 'اختر يوماً آخر من الشريط')
@@ -1568,6 +1574,103 @@ Future<void> showVisitEditSheet(BuildContext context, Booking b) async {
             ),
           ],
         ),
+      ),
+    ),
+  );
+}
+
+
+/// Add a patient who walked in without a booking into a free slot of the day.
+Future<void> showWalkInSheet(BuildContext context, String day) async {
+  final repo = App.repo;
+  final types = repo.visitTypes.where((t) => t.active).toList();
+  if (types.isEmpty) {
+    showToast(context, 'أضف أنواع الزيارة أولاً من إدارة العيادة');
+    return;
+  }
+  final nameCtrl = TextEditingController();
+  final phoneCtrl = TextEditingController();
+  var type = types.first;
+  final slots = repo.slotsFor(day, type.durationMin);
+  String? slot = slots.isEmpty ? null : slots.first;
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    builder: (ctx) => Padding(
+      padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(ctx).viewInsets.bottom),
+      child: StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final free = repo.slotsFor(day, type.durationMin);
+          final chosen = free.contains(slot) ? slot : (free.isEmpty ? null : free.first);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('حجز سريع', style: Txt.h3),
+              const SizedBox(height: 4),
+              Text('مريضة جاءت بدون حجز - تتسجل كواصلة العيادة', style: Txt.tiny),
+              const SizedBox(height: 16),
+              const FieldLabel('الاسم'),
+              AppInput(controller: nameCtrl, hint: 'اسم المريضة'),
+              const SizedBox(height: 12),
+              const FieldLabel('الموبايل'),
+              AppInput(controller: phoneCtrl, hint: '01xxxxxxxxx', keyboard: TextInputType.phone),
+              const SizedBox(height: 12),
+              const FieldLabel('نوع الزيارة'),
+              DropdownButtonFormField<String>(
+                value: type.id,
+                items: [
+                  for (final t in types)
+                    DropdownMenuItem(value: t.id, child: Text(t.name, style: const TextStyle(fontFamily: 'Tajawal'))),
+                ],
+                onChanged: (v) => setSheet(() {
+                  final match = types.where((t) => t.id == v).toList();
+                  if (match.isNotEmpty) type = match.first;
+                  slot = null;
+                }),
+                decoration: const InputDecoration(hintText: 'اختر النوع'),
+              ),
+              const SizedBox(height: 12),
+              const FieldLabel('الوقت'),
+              if (free.isEmpty)
+                Text('لا يوجد وقت فاضي في هذا اليوم. جرّب يوماً آخر أو أضفها لقائمة الانتظار.',
+                    style: Txt.small)
+              else
+                DropdownButtonFormField<String>(
+                  value: chosen,
+                  items: [
+                    for (final t in free)
+                      DropdownMenuItem(value: t, child: Text(timeLabel(t), style: const TextStyle(fontFamily: 'Tajawal'))),
+                  ],
+                  onChanged: (v) => setSheet(() => slot = v),
+                  decoration: const InputDecoration(hintText: 'اختر وقتاً'),
+                ),
+              const SizedBox(height: 18),
+              PrimaryButton(
+                label: 'إضافة المريضة',
+                enabled: free.isNotEmpty,
+                onTap: () async {
+                  final name = nameCtrl.text.trim();
+                  final phone = phoneCtrl.text.trim();
+                  if (name.isEmpty || phone.isEmpty) {
+                    showToast(ctx, 'اكتب الاسم والموبايل');
+                    return;
+                  }
+                  final at = chosen;
+                  if (at == null) return;
+                  final b = await repo.addWalkIn(name: name, phone: phone, type: type, day: day, time: at);
+                  if (!ctx.mounted) return;
+                  Navigator.pop(ctx);
+                  if (!context.mounted) return;
+                  showToast(context, 'تمت إضافة ${b.patientName} - ${b.ref}');
+                },
+              ),
+            ],
+          );
+        },
       ),
     ),
   );
