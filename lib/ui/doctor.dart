@@ -553,6 +553,8 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                           child: Text(b.patientName, style: Txt.h3),
                         ),
                         Text('${b.visitTypeName} - ${prettyPhone(b.patientPhone)}', style: Txt.tiny),
+                        if (b.arrivedAt.isNotEmpty)
+                          Text('وصلت ${clockOfIso(b.arrivedAt)}', style: Txt.tiny),
                       ],
                     ),
                   ),

@@ -391,11 +391,15 @@ class AppRepo extends ChangeNotifier {
     final list = bookings
         .where((b) => b.day == day && (b.status == stAccepted || b.status == stPending || b.status == stCompleted || b.status == stArrived || b.status == stInRoom))
         .toList();
-    // Whoever has arrived keeps the front of the queue, in arrival order; the
-    // rest follow by appointment time. A walk-in added now lands after them.
+    // The queue is the order people actually turned up in, not the order they
+    // booked: the woman in the examination room is on top, then everyone who
+    // has arrived in the order they arrived, then whoever is still on her way
+    // by appointment time. A late arrival therefore takes her place behind
+    // those who got there before her, not at her booked hour.
     int rank(Booking x) {
       if (x.status == stInRoom) return 0;
       if (x.status == stArrived) return 1;
+      if (x.status == stCompleted) return 3;
       return 2;
     }
 
@@ -403,7 +407,10 @@ class AppRepo extends ChangeNotifier {
       final ra = rank(a);
       final rb = rank(b);
       if (ra != rb) return ra.compareTo(rb);
-      if (ra < 2) {
+      if (ra == 1) {
+        final ea = a.arrivedAt.isEmpty;
+        final eb = b.arrivedAt.isEmpty;
+        if (ea != eb) return ea ? 1 : -1;
         final c = a.arrivedAt.compareTo(b.arrivedAt);
         if (c != 0) return c;
       }

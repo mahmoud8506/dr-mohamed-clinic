@@ -65,6 +65,13 @@ String hhmm(int minutes) {
   return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
 }
 
+/// The clock time of a stored UTC timestamp, in the phone's own time zone.
+String clockOfIso(String iso) {
+  final d = DateTime.tryParse(iso)?.toLocal();
+  if (d == null) return '';
+  return timeLabel('${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}');
+}
+
 String timeLabel(String hhmmStr) {
   final m = minutesOf(hhmmStr);
   var h = m ~/ 60;
