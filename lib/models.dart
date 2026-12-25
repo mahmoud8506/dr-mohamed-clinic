@@ -371,3 +371,17 @@ class Patient {
   String name;
   final String phone;
 }
+
+/// 01012345678 -> 201012345678.
+String normalizePhone(String raw) {
+  var p = raw.replaceAll(RegExp(r'[^0-9+]'), '');
+  if (p.startsWith('+')) p = p.substring(1);
+  if (p.startsWith('00')) p = p.substring(2);
+  if (p.startsWith('0')) p = '20${p.substring(1)}';
+  return p;
+}
+
+String prettyPhone(String p) {
+  if (p.startsWith('20') && p.length == 12) return '0${p.substring(2)}';
+  return p;
+}
