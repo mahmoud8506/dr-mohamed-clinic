@@ -364,6 +364,64 @@ class _ArrivalCountdownState extends State<ArrivalCountdown> {
   }
 }
 
+/// Her place in the queue once she is in the clinic: «أمامك ٣ حالات», or
+/// «دورك الآن». Nothing shows before she arrives.
+class QueuePosition extends StatefulWidget {
+  const QueuePosition({super.key, required this.booking, this.color, this.large = false});
+
+  final Booking booking;
+  final Color? color;
+  final bool large;
+
+  @override
+  State<QueuePosition> createState() => _QueuePositionState();
+}
+
+class _QueuePositionState extends State<QueuePosition> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final line = App.repo.queueLine(widget.booking);
+    if (line == null) return const SizedBox.shrink();
+    final color = widget.color ?? Pal.green;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Icon(Icons.groups_2_outlined, size: widget.large ? 17 : 14, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              line,
+              style: TextStyle(
+                fontFamily: 'Tajawal',
+                fontSize: widget.large ? 13.5 : 11.5,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class FieldLabel extends StatelessWidget {
   const FieldLabel(this.text, {super.key});
   final String text;

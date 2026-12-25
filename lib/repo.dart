@@ -528,6 +528,42 @@ class AppRepo extends ChangeNotifier {
     return list;
   }
 
+  /// How many women are still in front of her in today's queue: whoever is in
+  /// the examination room, then the ones who arrived before her. Null when she
+  /// is not waiting in the clinic.
+  int? queueAhead(Booking b) {
+    final today = dayKey(DateTime.now());
+    if (b.day != today) return null;
+    if (b.status == stInRoom) return 0;
+    if (b.status != stArrived) return null;
+    var ahead = 0;
+    for (final x in bookings) {
+      if (x.id == b.id || x.day != today) continue;
+      if (x.status == stInRoom) {
+        ahead++;
+        continue;
+      }
+      if (x.status != stArrived) continue;
+      if (x.arrivedAt.isNotEmpty && b.arrivedAt.isNotEmpty) {
+        if (x.arrivedAt.compareTo(b.arrivedAt) < 0) ahead++;
+      } else if (x.time.compareTo(b.time) < 0) {
+        ahead++;
+      }
+    }
+    return ahead;
+  }
+
+  /// What she reads on her own page once she is in the clinic.
+  String? queueLine(Booking b) {
+    final ahead = queueAhead(b);
+    if (ahead == null) return null;
+    if (b.status == stInRoom) return 'أنتِ في حجرة الكشف';
+    if (ahead == 0) return 'دورك الآن - خليكي قريبة من الباب';
+    if (ahead == 1) return 'أمامك حالة واحدة';
+    if (ahead == 2) return 'أمامك حالتين';
+    return 'أمامك ${arNum(ahead)} حالات';
+  }
+
   int lateMinutes(Booking b) {
     final now = DateTime.now();
     final nowMin = now.hour * 60 + now.minute;

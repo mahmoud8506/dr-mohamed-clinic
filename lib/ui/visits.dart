@@ -221,6 +221,7 @@ class BookingCard extends StatelessWidget {
                       style: Txt.tiny,
                     ),
                     if (!doctorView) ArrivalCountdown(booking: b),
+                    if (!doctorView) QueuePosition(booking: b),
                     if (b.status == stReschedule && b.proposedDay.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Container(
