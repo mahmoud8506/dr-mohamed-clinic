@@ -1915,6 +1915,14 @@ class AppRepo extends ChangeNotifier {
         rows = await _db.query(t, where: where, whereArgs: args);
       }
       if (rows.isEmpty) continue;
+      if (t == 'patients') {
+        // Her age may have been entered on the web page. A device that has
+        // never seen it leaves the column out instead of sending a null that
+        // would wipe it.
+        for (final r in rows) {
+          if (r['age'] == null) r.remove('age');
+        }
+      }
       out[t] = rows;
       for (final r in rows) {
         final v = (r[version] ?? '') as String;

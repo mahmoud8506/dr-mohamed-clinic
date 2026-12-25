@@ -22,7 +22,7 @@ const TABLES = {
   patients: {
     pk: 'id',
     version: 'updated_at',
-    cols: ['id', 'name', 'phone', 'pass_text', 'pass_hash', 'username', 'file_no', 'created_at', 'updated_at', 'deleted'],
+    cols: ['id', 'name', 'phone', 'pass_text', 'pass_hash', 'age', 'username', 'file_no', 'created_at', 'updated_at', 'deleted'],
   },
   bookings: {
     pk: 'id',
@@ -127,7 +127,7 @@ async function currentTime() {
 function createStatements() {
   const stmts = [
     { sql: `CREATE TABLE IF NOT EXISTS patients (
-      id TEXT PRIMARY KEY, name TEXT, phone TEXT, pass_text TEXT, pass_hash TEXT, username TEXT,
+      id TEXT PRIMARY KEY, name TEXT, phone TEXT, pass_text TEXT, pass_hash TEXT, age INTEGER, username TEXT,
       file_no INTEGER, created_at TEXT, updated_at TEXT, deleted INTEGER DEFAULT 0)` },
     { sql: `CREATE TABLE IF NOT EXISTS bookings (
       id TEXT PRIMARY KEY, ref TEXT, patient_id TEXT, patient_name TEXT, patient_phone TEXT,

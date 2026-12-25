@@ -15,7 +15,7 @@ import '../models.dart';
 class Db {
   static Database? _db;
   static const dbName = 'clinic.db';
-  static const schemaVersion = 6;
+  static const schemaVersion = 7;
   static const salt = 'abdelhafez-clinic-v1';
 
   static String hashPass(String pass) => sha256.convert(utf8.encode('$salt|$pass')).toString();
@@ -63,6 +63,11 @@ class Db {
     }
     if (from < 6) {
       await db.execute('ALTER TABLE patients ADD COLUMN pass_text TEXT');
+    }
+    if (from < 7) {
+      // Her age, recorded when she registers on the patient web page. The app
+      // carries it for the shared copy; it does not use it on any screen.
+      await db.execute('ALTER TABLE patients ADD COLUMN age INTEGER');
     }
   }
 
@@ -177,6 +182,7 @@ class Db {
       phone TEXT,
       pass_text TEXT,
       pass_hash TEXT,
+      age INTEGER,
       username TEXT,
       file_no INTEGER,
       created_at TEXT,
