@@ -519,6 +519,31 @@ class AppRepo extends ChangeNotifier {
     await _reloadBookings();
   }
 
+  /// A finished visit that has not been rated and has not been asked about
+  /// yet, so the rating shows up as its own prompt instead of on the card.
+  Future<Booking?> ratingCandidate(String phone) async {
+    if (phone.isEmpty) return null;
+    final asked = (await _getSetting('rate_prompted') ?? '')
+        .split(',')
+        .where((e) => e.isNotEmpty)
+        .toSet();
+    for (final b in bookings) {
+      if (b.patientPhone == phone && b.status == stCompleted && b.rating == 0 && !asked.contains(b.id)) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  Future<void> markRatingPrompted(String bookingId) async {
+    final asked = (await _getSetting('rate_prompted') ?? '')
+        .split(',')
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (!asked.contains(bookingId)) asked.add(bookingId);
+    await _setSetting('rate_prompted', asked.join(','));
+  }
+
   Future<void> rateBooking(Booking b, int stars) async {
     await _db.update(
       'bookings',

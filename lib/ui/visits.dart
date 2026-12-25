@@ -17,6 +17,53 @@ class _MyVisitsPageState extends State<MyVisitsPage> {
   bool _past = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybePromptRating());
+  }
+
+  Future<void> _maybePromptRating() async {
+    final repo = App.repo;
+    final b = await repo.ratingCandidate(repo.activePhone);
+    if (b == null || !mounted) return;
+    await repo.markRatingPrompted(b.id);
+    var stars = 0;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text('كيف كانت زيارتك؟', style: Txt.h3),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('${b.visitTypeName} - ${dayLabel(parseDay(b.day))}', style: Txt.small),
+              const SizedBox(height: 14),
+              StarRow(value: stars, size: 32, onTap: (v) => setSheet(() => stars = v)),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('لاحقاً', style: TextStyle(fontFamily: 'Tajawal', color: Pal.muted)),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('إرسال', style: TextStyle(fontFamily: 'Tajawal', color: Pal.green, fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && stars > 0) {
+      await repo.rateBooking(b, stars);
+      if (!mounted) return;
+      showToast(context, 'شكراً لتقييمك');
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final repo = App.repo;
     final phone = repo.activePhone;
@@ -190,26 +237,6 @@ class BookingCard extends StatelessWidget {
               ),
             ],
           ),
-          if (b.status == stCompleted) ...[
-            const SizedBox(height: 12),
-            Container(height: 1, color: Pal.line),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Text(b.rating > 0 ? 'تقييمك' : 'قيّم زيارتك', style: Txt.small),
-                const SizedBox(width: 10),
-                StarRow(
-                  value: b.rating,
-                  size: 24,
-                  onTap: (v) async {
-                    await repo.rateBooking(b, v);
-                    if (!context.mounted) return;
-                    showToast(context, 'شكراً لتقييمك');
-                  },
-                ),
-              ],
-            ),
-          ],
           if (!doctorView) ...[
             const SizedBox(height: 12),
             Row(
