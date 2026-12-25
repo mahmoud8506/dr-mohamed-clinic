@@ -469,6 +469,14 @@ class AppShell extends StatelessWidget {
           body: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              _Sidebar(
+                items: items,
+                index: index,
+                onTap: onTap,
+                brand: brand,
+                brandSub: brandSub,
+                footer: sidebarFooter,
+              ),
               Expanded(
                 child: Column(
                   children: [
@@ -497,14 +505,6 @@ class AppShell extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-              _Sidebar(
-                items: items,
-                index: index,
-                onTap: onTap,
-                brand: brand,
-                brandSub: brandSub,
-                footer: sidebarFooter,
               ),
             ],
           ),
@@ -602,7 +602,7 @@ class _Sidebar extends StatelessWidget {
       width: 268,
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(right: BorderSide(color: Pal.line)),
+        border: Border(left: BorderSide(color: Pal.line)),
       ),
       child: SafeArea(
         child: Column(

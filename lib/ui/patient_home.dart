@@ -29,25 +29,17 @@ class PatientHomePage extends StatelessWidget {
         ? <Booking>[]
         : repo.upcomingFor(phone).where((b) => b.status != stWaitlist).toList();
     final next = upcoming.isEmpty ? null : upcoming.first;
-    final unread = repo.unreadFor('patient', phone: phone);
     final paused = repo.schedule.paused;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(repo.patient == null ? 'أهلاً بك' : 'أهلاً ${repo.patient!.name.split(' ').first}', style: Txt.h1),
-                  const SizedBox(height: 4),
-                  Text('احجز موعدك في العيادة في خطوتين', style: Txt.small),
-                ],
-              ),
-            ),
-            BellButton(badge: unread, onTap: onNotifications),
+            Text(repo.patient == null ? 'أهلاً بك' : 'أهلاً ${repo.patient!.name.split(' ').first}', style: Txt.h1),
+            const SizedBox(height: 4),
+            Text('احجز موعدك في العيادة في خطوتين', style: Txt.small),
           ],
         ),
         const SizedBox(height: 18),
