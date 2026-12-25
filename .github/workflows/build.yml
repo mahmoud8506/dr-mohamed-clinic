@@ -30,7 +30,7 @@ jobs:
         run: dart run sqflite_common_ffi_web:setup
 
       - name: Build APK
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols
 
       - name: Align and sign the APK
         env:
