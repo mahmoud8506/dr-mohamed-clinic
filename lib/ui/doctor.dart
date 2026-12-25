@@ -557,11 +557,10 @@ class _RequestCard extends StatelessWidget {
 
   Future<void> _accept(BuildContext context, Booking b) async {
     final repo = App.repo;
-    String? newPass;
     if (b.status == stReschedule) {
       await repo.approveReschedule(b);
     } else {
-      newPass = await repo.acceptBooking(b);
+      await repo.acceptBooking(b);
     }
     if (!context.mounted) return;
     final send = await showDialog<bool>(
@@ -570,34 +569,7 @@ class _RequestCard extends StatelessWidget {
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text('تم القبول', style: Txt.h3),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('تم تأكيد الموعد وإشعار المريض. إرسال رسالة واتساب الآن؟', style: Txt.body),
-            if (newPass != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: Pal.greenSoft, borderRadius: BorderRadius.circular(12)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('بيانات دخولها للعيادة', style: Txt.tiny),
-                    const SizedBox(height: 4),
-                    Text('المستخدم: ${prettyPhone(b.patientPhone)}', style: Txt.body),
-                    Text('كلمة المرور: $newPass',
-                        style: const TextStyle(
-                            fontFamily: 'Cairo', fontSize: 16, fontWeight: FontWeight.w700, color: Pal.green)),
-                    const SizedBox(height: 4),
-                    Text('تظهر في رسالة الواتساب كمان، وتقدر تشوفها من صفحتها في «المرضى» في أي وقت.',
-                        style: Txt.tiny),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
+        content: Text('تم تأكيد الموعد وإشعار المريض. إرسال رسالة واتساب الآن؟', style: Txt.body),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لاحقاً', style: TextStyle(fontFamily: 'Cairo', color: Pal.muted))),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('واتساب', style: TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w700))),
