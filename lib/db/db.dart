@@ -20,6 +20,14 @@ class Db {
 
   static String hashPass(String pass) => sha256.convert(utf8.encode('$salt|$pass')).toString();
 
+  /// Closing is what lets a restored file take the place of the live one: the
+  /// handle must be gone before the file is replaced.
+  static Future<void> close() async {
+    final db = _db;
+    _db = null;
+    if (db != null) await db.close();
+  }
+
   static Future<Database> open() async {
     final existing = _db;
     if (existing != null) return existing;

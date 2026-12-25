@@ -27,3 +27,19 @@ Future<String?> writeBytesFile(String name, List<int> bytes) async {
   html.Url.revokeObjectUrl(url);
   return 'download';
 }
+
+/// In the browser there is no database file to replace: the data lives in the
+/// page's own storage, so a restore is a phone feature.
+bool get supportsImport => false;
+
+Future<bool> isSqliteFile(String path) async => false;
+
+Future<String?> stageDatabaseCopy(String sourcePath, String dbName) async => null;
+
+Future<String?> swapDatabaseIn(String stagedPath, String dbName) async => null;
+
+Future<void> restorePreviousDatabase(String dbName) async {}
+
+Future<void> dropPreviousDatabase(String dbName) async {}
+
+Future<void> deleteFile(String path) async {}

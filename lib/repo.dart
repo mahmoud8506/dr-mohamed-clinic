@@ -1802,6 +1802,113 @@ class AppRepo extends ChangeNotifier {
   /// where there is no such file.
   Future<String?> backupFile() => backup.copyDatabaseFile(Db.dbName);
 
+  /// A restore can only happen where there is a database file to replace.
+  bool get supportsImport => backup.supportsImport;
+
+  /// Restoring a backup, in this order: the picked file is copied beside the
+  /// live database, checked on that copy - a real SQLite file, this app's
+  /// tables, a version this build can open - and only then does it take the
+  /// live file's place. A file that fails any check leaves the clinic exactly
+  /// as it was, and a file that opens but cannot be read puts the old one back.
+  Future<ImportResult> importDatabase(String pickedPath) async {
+    if (!backup.supportsImport) {
+      return ImportResult.failed('استيراد النسخة بيتم من تطبيق الموبايل.');
+    }
+    if (!await backup.isSqliteFile(pickedPath)) {
+      return ImportResult.failed('الملف ده مش ملف قاعدة بيانات. اختار ملف النسخة اللي التطبيق طلعه.');
+    }
+    final staged = await backup.stageDatabaseCopy(pickedPath, Db.dbName);
+    if (staged == null) {
+      return ImportResult.failed('تعذر قراءة الملف. جرّب تختاره تاني.');
+    }
+
+    Database? probe;
+    var swapped = false;
+    try {
+      probe = await openDatabase(staged, readOnly: true);
+      final tables = (await probe.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'"))
+          .map((r) => (r['name'] ?? '') as String)
+          .toSet();
+      for (final needed in const ['patients', 'bookings', 'visit_types', 'settings']) {
+        if (!tables.contains(needed)) {
+          return ImportResult.failed('الملف ده مش نسخة من تطبيق العيادة - ناقصه بيانات.');
+        }
+      }
+      final version = firstIntValue(await probe.rawQuery('PRAGMA user_version')) ?? 0;
+      if (version > Db.schemaVersion) {
+        return ImportResult.failed('النسخة دي من إصدار أحدث من التطبيق. حدّث التطبيق الأول ثم استوردها.');
+      }
+      final patients = firstIntValue(await probe.rawQuery('SELECT count(*) FROM patients WHERE deleted = 0')) ?? 0;
+      final bookings = firstIntValue(await probe.rawQuery('SELECT count(*) FROM bookings')) ?? 0;
+      final visits =
+          firstIntValue(await probe.rawQuery("SELECT count(*) FROM bookings WHERE status = 'completed'")) ?? 0;
+      await probe.close();
+      probe = null;
+
+      // The copy passed every check. Now, and only now, the live database.
+      await Db.close();
+      final kept = await backup.swapDatabaseIn(staged, Db.dbName);
+      if (kept == null) {
+        _db = await Db.open();
+        return ImportResult.failed('تعذر استبدال البيانات. بياناتك زي ما هي.');
+      }
+      swapped = true;
+      try {
+        _db = await Db.open();
+        await _reloadAfterImport();
+      } catch (e) {
+        // It opened but the app could not read it: put the old file back rather
+        // than leave a database the clinic cannot use.
+        await Db.close();
+        await backup.restorePreviousDatabase(Db.dbName);
+        _db = await Db.open();
+        await _reloadAfterImport();
+        notifyListeners();
+        return ImportResult.failed('تعذر فتح النسخة. بياناتك القديمة رجعت زي ما كانت.');
+      }
+      await backup.dropPreviousDatabase(Db.dbName);
+
+      // The imported file carries whoever was signed in on the device that made
+      // it, and its own staff accounts: nobody stays signed in here.
+      await _setSetting('doctor_session', '');
+      await _setSetting('patient_phone', '');
+      await _setSetting('guest_phone', '');
+      doctorIn = false;
+      staffRole = 'doctor';
+      patient = null;
+      guestPhone = '';
+      signedOut = true;
+      doctorPassIsDefault = await _isDefaultDoctorPass();
+      ready = true;
+      notifyListeners();
+      // The imported copy carries its own backup schedule: honour it here.
+      await rescheduleBackup();
+      return ImportResult.ok(patients: patients, bookings: bookings, visits: visits);
+    } catch (e) {
+      return ImportResult.failed('تعذر قراءة الملف. جرّب تختاره تاني.');
+    } finally {
+      if (probe != null) {
+        try {
+          await probe.close();
+        } catch (_) {}
+      }
+      if (!swapped) {
+        try {
+          await backup.deleteFile(staged);
+        } catch (_) {}
+      }
+    }
+  }
+
+  Future<void> _reloadAfterImport() async {
+    await _loadSettings();
+    await _loadVisitTypes();
+    await _loadBookings();
+    await _loadFileNos();
+    await _loadLogins();
+    await _loadNotifications();
+  }
+
   /// The patients-and-visits export: a CSV file on the phone, a download in
   /// the browser. Excel opens it directly, Arabic intact.
   Future<String?> exportVisitsFile() => backup.writeTextFile('clinic-visits', visitsCsv());
@@ -2390,4 +2497,21 @@ class AppRepo extends ChangeNotifier {
         'للتعديل أو الإلغاء تواصل معنا على ${c.phone2}\n'
         '${c.doctor}';
   }
+}
+
+/// What a restore did, or why it refused to touch anything.
+class ImportResult {
+  const ImportResult._({this.error, this.patients = 0, this.bookings = 0, this.visits = 0});
+
+  factory ImportResult.ok({required int patients, required int bookings, required int visits}) =>
+      ImportResult._(patients: patients, bookings: bookings, visits: visits);
+
+  factory ImportResult.failed(String message) => ImportResult._(error: message);
+
+  final String? error;
+  final int patients;
+  final int bookings;
+  final int visits;
+
+  bool get ok => error == null;
 }

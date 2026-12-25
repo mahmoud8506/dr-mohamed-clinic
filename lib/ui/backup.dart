@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -64,6 +65,63 @@ class _BackupPageState extends State<BackupPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Restoring: say exactly what will be lost, pick the file, and let the
+  /// repository do the checking before anything is replaced.
+  Future<void> _restore() async {
+    final repo = App.repo;
+    final ok = await confirmDialog(
+      context,
+      title: 'استيراد نسخة احتياطية',
+      body: 'هيتم استبدال كل بيانات العيادة على الجهاز ده بالنسخة اللي هتختارها.\n\n'
+          'اللي هيضيع: ${arNum(repo.patients.length)} مريضة و${arNum(repo.bookings.length)} حجز '
+          'مسجلين على الجهاز دلوقتي، وأي تعديل على الأسعار أو ساعات العمل أو حسابات الفريق '
+          'اتعمل بعد آخر نسخة.\n\n'
+          'ولو المزامنة شغالة، النسخة المستوردة هي اللي هتتزامن بعد كده.\n\n'
+          'مش ممكن الرجوع بعد كده.',
+      yes: 'اختار النسخة',
+      no: 'رجوع',
+    );
+    if (!ok) return;
+    if (!mounted) return;
+    final picked = await FilePicker.pickFiles(type: FileType.any);
+    if (picked.isEmpty) return;
+    final path = picked.first.path;
+    if (path == null || path.isEmpty) {
+      if (mounted) showToast(context, 'تعذر قراءة الملف. جرّب تختاره تاني.');
+      return;
+    }
+    setState(() => _busy = true);
+    final result = await repo.importDatabase(path);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!result.ok) {
+      showToast(context, result.error ?? 'تعذر الاستيراد.');
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('تم الاستيراد', style: Txt.h3),
+        content: Text(
+          'النسخة رجعت: ${arNum(result.patients)} مريضة، ${arNum(result.bookings)} حجز، '
+          '${arNum(result.visits)} زيارة تمت.\n\n'
+          'سجّل الدخول من جديد - النسخة المستوردة جايه بحسابات الفريق اللي كانت فيها.',
+          style: Txt.body,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('تمام', style: TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    Navigator.popUntil(context, (r) => r.isFirst);
   }
 
   @override
@@ -141,6 +199,32 @@ class _BackupPageState extends State<BackupPage> {
           const SizedBox(height: 10),
           Text('النسخة بتطلع ملف واحد فيه كل بيانات العيادة: المواعيد، المرضى، الأسعار والإعدادات.',
               style: Txt.tiny),
+          if (App.repo.supportsImport) ...[
+            const SizedBox(height: 24),
+            CardBox(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('استيراد نسخة احتياطية', style: Txt.h3),
+                  const SizedBox(height: 6),
+                  Text(
+                    'ترجّع العيادة لحالتها في يوم النسخة. الملف بيتفحص الأول: لازم يكون نسخة '
+                    'من التطبيق ده وبإصدار التطبيق يقدر يفتحه، والاستبدال بيتم على نسخة مؤقتة - '
+                    'لو الملف فيه مشكلة، بياناتك تفضل زي ما هي.',
+                    style: Txt.tiny,
+                  ),
+                  const SizedBox(height: 12),
+                  GhostButton(
+                    label: _busy ? 'جاري...' : 'استيراد نسخة',
+                    icon: Icons.restore_rounded,
+                    color: Pal.red,
+                    onTap: _busy ? null : _restore,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
