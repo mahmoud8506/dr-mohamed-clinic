@@ -67,7 +67,7 @@ class _SyncPageState extends State<SyncPage> {
     setState(() {
       _busy = false;
       _ok = syncErr == null;
-      _message = syncErr ?? 'الجهاز اتفعّل والمزامنة اشتغلت';
+      _message = syncErr ?? 'المزامنة متظبطة - $_lastSync';
       _pass.clear();
     });
     await _loadDevices();
@@ -108,8 +108,7 @@ class _SyncPageState extends State<SyncPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(linked ? 'الجهاز ده متفعّل' : 'الجهاز ده مش متفعّل',
-                              style: Txt.h3),
+                          Text(linked ? 'المزامنة متظبطة' : 'الجهاز ده مش متفعّل', style: Txt.h3),
                           const SizedBox(height: 2),
                           Text(
                             repo.syncError.isNotEmpty ? repo.syncError : (linked ? '${repo.syncDeviceName} - $_lastSync' : 'اكتب كلمة سر المزامنة تحت'),
@@ -181,7 +180,7 @@ class _SyncPageState extends State<SyncPage> {
                                 setState(() {
                                   _busy = false;
                                   _ok = err == null;
-                                  _message = err ?? 'تمت المزامنة';
+                                  _message = err ?? 'المزامنة متظبطة - $_lastSync';
                                 });
                                 await _loadDevices();
                               },

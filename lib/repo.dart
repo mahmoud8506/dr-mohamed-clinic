@@ -1960,6 +1960,20 @@ class AppRepo extends ChangeNotifier {
 
   /// One round: send what changed here, take what changed elsewhere. Returns
   /// null on success, or a line for the screen explaining what stopped it.
+  /// How many rows go in one request. Small enough that a single call stays
+  /// far under the server's time ceiling, big enough that a full database is a
+  /// handful of calls.
+  static const int _pushBatch = 120;
+
+  /// A push-only request asks for "everything newer than this": a date far
+  /// ahead returns nothing, which is exactly what it wants back.
+  static const String _noPull = '9999-12-31T00:00:00.000Z';
+
+  static const Duration _httpTimeout = Duration(seconds: 20);
+
+  /// One round: send what changed here in small batches, then take what
+  /// changed elsewhere. Returns null on success, or a line for the screen that
+  /// says what actually stopped it.
   Future<String?> syncNow({bool silent = false}) async {
     if (syncing) return null;
     if (!syncEnabled) return 'الجهاز مش متفعّل للمزامنة - اكتب كلمة سر المزامنة';
@@ -1968,22 +1982,59 @@ class AppRepo extends ChangeNotifier {
     if (!silent) notifyListeners();
     try {
       final outgoing = await _collectLocalChanges();
+
+      // ---- push, table by table, a bounded batch per request
+      for (final entry in outgoing.entries) {
+        final table = entry.key;
+        final rows = entry.value;
+        if (rows.isEmpty) continue;
+        final version = table == 'booking_log' ? 'at' : 'updated_at';
+        for (var i = 0; i < rows.length; i += _pushBatch) {
+          final stop = i + _pushBatch > rows.length ? rows.length : i + _pushBatch;
+          final batch = rows.sublist(i, stop);
+          final res = await http
+              .post(
+                Uri.parse(syncUrl),
+                headers: _authHeaders(),
+                body: jsonEncode({
+                  'since': _noPull,
+                  'rows': {table: batch},
+                }),
+              )
+              .timeout(_httpTimeout);
+          final err = await _statusError(res);
+          if (err != null) return err;
+          var newest = syncPushedAt;
+          for (final r in batch) {
+            final v = (r[version] ?? '') as String;
+            if (v.compareTo(newest) > 0) newest = v;
+          }
+          if (newest != syncPushedAt) {
+            syncPushedAt = newest;
+            await _setSetting('sync_pushed_at', newest);
+          }
+        }
+      }
+
+      // ---- pull, from the last answer or from what this device already has
+      final since = syncLastAt.isNotEmpty ? syncLastAt : await _localNewest();
       final res = await http
           .post(
             Uri.parse(syncUrl),
             headers: _authHeaders(),
-            body: jsonEncode({'since': syncLastAt.isEmpty ? null : syncLastAt, 'rows': outgoing}),
+            body: jsonEncode({'since': since.isEmpty ? null : since, 'rows': <String, Object?>{}}),
           )
-          .timeout(const Duration(seconds: 25));
-      if (res.statusCode == 401) {
-        await _onUnauthorized();
+          .timeout(_httpTimeout);
+      final err = await _statusError(res);
+      if (err != null) return err;
+
+      Map<String, Object?> data;
+      try {
+        data = jsonDecode(res.body) as Map<String, Object?>;
+      } catch (_) {
+        syncError = 'رد السيرفر مش مفهوم - جرّب تاني بعد شوية';
         return syncError;
       }
-      if (res.statusCode != 200) {
-        syncError = 'السيرفر رد بـ ${res.statusCode}';
-        return syncError;
-      }
-      final data = jsonDecode(res.body) as Map<String, Object?>;
       final rows = (data['rows'] as Map?) ?? const {};
       await _applyRemote(rows);
       syncLastAt = (data['now'] ?? '') as String;
@@ -1991,8 +2042,14 @@ class AppRepo extends ChangeNotifier {
       syncDoneAt = DateTime.now();
       syncError = '';
       return null;
+    } on TimeoutException {
+      syncError = 'السيرفر اتأخر في الرد - الشغل محفوظ على الجهاز وهيحاول تاني';
+      return syncError;
     } catch (e) {
-      syncError = 'تعذر الاتصال بالسيرفر - الشغل محفوظ على الجهاز';
+      // Something on this device or in the reply itself: say so, instead of
+      // blaming the network.
+      syncError = 'المزامنة وقفت: ${_shortError(e)}';
+      debugPrint('sync failed: $e');
       return syncError;
     } finally {
       syncing = false;
@@ -2002,6 +2059,47 @@ class AppRepo extends ChangeNotifier {
     }
   }
 
+  /// Turns a response into a message, or null when it was fine. The server's
+  /// own `error` field is carried through, so the screen shows the real reason.
+  Future<String?> _statusError(http.Response res) async {
+    if (res.statusCode == 200) return null;
+    if (res.statusCode == 401) {
+      await _onUnauthorized();
+      return syncError;
+    }
+    var detail = '';
+    try {
+      final body = jsonDecode(res.body);
+      if (body is Map && body['error'] != null) detail = ' - ${body['error']}';
+    } catch (_) {
+      // A page rather than JSON: the status alone is the honest answer.
+    }
+    syncError = 'السيرفر رد بـ ${res.statusCode}$detail';
+    return syncError;
+  }
+
+  String _shortError(Object e) {
+    final t = e.toString();
+    return t.length > 120 ? '${t.substring(0, 120)}…' : t;
+  }
+
+  /// The newest version this device already holds, so its first sync does not
+  /// ask for the whole database back.
+  Future<String> _localNewest() async {
+    var newest = '';
+    for (final t in _syncedTables) {
+      final v = t == 'booking_log' ? 'at' : 'updated_at';
+      try {
+        final rows = await _db.rawQuery('SELECT MAX($v) AS m FROM $t');
+        final m = (rows.isEmpty ? null : rows.first['m']) as String?;
+        if (m != null && m.compareTo(newest) > 0) newest = m;
+      } catch (_) {
+        // A table without that column cannot contribute; nothing to do.
+      }
+    }
+    return newest;
+  }
+
   static const List<String> _syncedTables = ['patients', 'bookings', 'visit_types', 'notifications', 'booking_log', 'settings'];
   static const List<String> _syncedSettings = ['clinic', 'schedule', 'staff'];
 
@@ -2009,7 +2107,6 @@ class AppRepo extends ChangeNotifier {
   /// setup sends everything, which is what seeds a new device.
   Future<Map<String, List<Map<String, Object?>>>> _collectLocalChanges() async {
     final out = <String, List<Map<String, Object?>>>{};
-    var newest = syncPushedAt;
     for (final t in _syncedTables) {
       final version = t == 'booking_log' ? 'at' : 'updated_at';
       final where = syncPushedAt.isEmpty ? null : '$version > ?';
@@ -2033,15 +2130,9 @@ class AppRepo extends ChangeNotifier {
         }
       }
       out[t] = rows;
-      for (final r in rows) {
-        final v = (r[version] ?? '') as String;
-        if (v.compareTo(newest) > 0) newest = v;
-      }
     }
-    if (newest.isNotEmpty && newest != syncPushedAt) {
-      syncPushedAt = newest;
-      await _setSetting('sync_pushed_at', syncPushedAt);
-    }
+    // The pushed mark is advanced by the sender, batch by batch, so a failure
+    // half way through never claims rows that did not leave.
     return out;
   }
 
