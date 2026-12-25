@@ -468,7 +468,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
     final repo = App.repo;
     final list = repo.bookingsOn(_day);
     final counted =
-        list.where((b) => b.status == stAccepted || b.status == stCompleted || b.status == stArrived).toList();
+        list.where((b) => b.status == stAccepted || b.status == stCompleted || b.status == stArrived || b.status == stInRoom).toList();
     final income = counted.fold<int>(0, (s, b) => s + b.total);
     final noPrice = counted.where((b) => b.price == null).length;
     final closed = !repo.schedule.isOpenOn(parseDay(_day));
@@ -591,9 +591,9 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                     },
                     itemBuilder: (_) => const [
                       PopupMenuItem(value: 'arrived', child: Text('وصلت العيادة', style: TextStyle(fontFamily: 'Tajawal'))),
-                      PopupMenuItem(value: 'edit', child: Text('تعديل الزيارة والسعر', style: TextStyle(fontFamily: 'Tajawal'))),
+                      PopupMenuItem(value: 'inroom', child: Text('في حجرة الكشف', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'done', child: Text('تمت الزيارة', style: TextStyle(fontFamily: 'Tajawal'))),
-                      PopupMenuItem(value: 'wa', child: Text('واتساب', style: TextStyle(fontFamily: 'Tajawal'))),
+                      PopupMenuItem(value: 'edit', child: Text('تعديل الزيارة والسعر', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'remind', child: Text('تذكير بالموعد', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'call', child: Text('اتصال', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'cancel', child: Text('إلغاء الموعد', style: TextStyle(fontFamily: 'Tajawal', color: Pal.red))),
@@ -1366,7 +1366,7 @@ class PatientHistoryPage extends StatelessWidget {
         return d != 0 ? d : b.time.compareTo(a.time);
       });
     final done = visits
-        .where((b) => b.status == stCompleted || b.status == stAccepted || b.status == stArrived)
+        .where((b) => b.status == stCompleted || b.status == stAccepted || b.status == stArrived || b.status == stInRoom)
         .toList();
     final total = done.fold<int>(0, (s, b) => s + b.total);
     final noPrice = done.where((b) => b.price == null).length;

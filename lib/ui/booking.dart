@@ -251,12 +251,19 @@ class DayStrip extends StatelessWidget {
     final days = List.generate(21, (i) => DateTime.now().add(Duration(days: i)));
     return CardBox(
       padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+      // Chips are sized to fill the strip exactly, so a day is never half cut
+      // at the edge: whatever does not fit scrolls.
       child: SizedBox(
         height: 82,
-        child: ListView.separated(
+        child: LayoutBuilder(builder: (context, box) {
+          const gap = 8.0;
+          final fit = ((box.maxWidth + gap) / (72 + gap)).floor().clamp(3, 6).toInt();
+          final chipWidth = (box.maxWidth - gap * (fit - 1)) / fit;
+          return ListView.separated(
+          clipBehavior: Clip.hardEdge,
           scrollDirection: Axis.horizontal,
           itemCount: days.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 8),
+          separatorBuilder: (_, __) => const SizedBox(width: gap),
           itemBuilder: (context, i) {
             final d = days[i];
             final key = dayKey(d);
@@ -267,7 +274,7 @@ class DayStrip extends StatelessWidget {
               onTap: open ? () => onPick(key) : null,
               borderRadius: BorderRadius.circular(14),
               child: Container(
-                width: 74,
+                width: chipWidth,
                 decoration: BoxDecoration(
                   color: active ? Pal.green : (open ? Colors.white : Pal.creamDeep),
                   borderRadius: BorderRadius.circular(14),
@@ -299,7 +306,8 @@ class DayStrip extends StatelessWidget {
               ),
             );
           },
-        ),
+          );
+        }),
       ),
     );
   }

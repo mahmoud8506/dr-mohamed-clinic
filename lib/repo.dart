@@ -305,15 +305,21 @@ class AppRepo extends ChangeNotifier {
 
   List<Booking> bookingsOn(String day) {
     final list = bookings
-        .where((b) => b.day == day && (b.status == stAccepted || b.status == stPending || b.status == stCompleted || b.status == stArrived))
+        .where((b) => b.day == day && (b.status == stAccepted || b.status == stPending || b.status == stCompleted || b.status == stArrived || b.status == stInRoom))
         .toList();
     // Whoever has arrived keeps the front of the queue, in arrival order; the
     // rest follow by appointment time. A walk-in added now lands after them.
+    int rank(Booking x) {
+      if (x.status == stInRoom) return 0;
+      if (x.status == stArrived) return 1;
+      return 2;
+    }
+
     list.sort((a, b) {
-      final aa = a.arrivedAt.isEmpty ? 1 : 0;
-      final bb = b.arrivedAt.isEmpty ? 1 : 0;
-      if (aa != bb) return aa.compareTo(bb);
-      if (aa == 0) {
+      final ra = rank(a);
+      final rb = rank(b);
+      if (ra != rb) return ra.compareTo(rb);
+      if (ra < 2) {
         final c = a.arrivedAt.compareTo(b.arrivedAt);
         if (c != 0) return c;
       }
@@ -762,6 +768,18 @@ class AppRepo extends ChangeNotifier {
     await _reloadBookings();
   }
 
+  /// She is in the examination room: the front of the queue until she is done.
+  Future<void> markInRoom(Booking b) async {
+    await _db.update('bookings',
+        {
+          'status': stInRoom,
+          'arrived_at': b.arrivedAt.isEmpty ? nowIso() : b.arrivedAt,
+          'updated_at': nowIso(),
+        },
+        where: 'id = ?', whereArgs: [b.id]);
+    await _reloadBookings();
+  }
+
   Future<void> completeBooking(Booking b) async {
     await _db.update(
       'bookings',
@@ -993,16 +1011,16 @@ class AppRepo extends ChangeNotifier {
     final today = dayKey(DateTime.now());
     final weekEnd = dayKey(DateTime.now().add(const Duration(days: 7)));
     final todays =
-        bookings.where((b) => b.day == today && (b.status == stAccepted || b.status == stArrived)).length;
+        bookings.where((b) => b.day == today && (b.status == stAccepted || b.status == stArrived || b.status == stInRoom)).length;
     final pending = bookings.where((b) => b.status == stPending || b.status == stReschedule).length;
     final week = bookings
         .where((b) =>
             b.day.compareTo(today) >= 0 &&
             b.day.compareTo(weekEnd) <= 0 &&
-            (b.status == stAccepted || b.status == stPending || b.status == stArrived))
+            (b.status == stAccepted || b.status == stPending || b.status == stArrived || b.status == stInRoom))
         .length;
     final income = bookings
-        .where((b) => b.day == today && (b.status == stAccepted || b.status == stCompleted || b.status == stArrived))
+        .where((b) => b.day == today && (b.status == stAccepted || b.status == stCompleted || b.status == stArrived || b.status == stInRoom))
         .fold<int>(0, (sum, b) => sum + (b.price ?? 0));
     return {'today': todays, 'pending': pending, 'week': week, 'income': income};
   }
