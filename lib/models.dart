@@ -390,6 +390,10 @@ class WorkingSchedule {
     return m;
   }
 
+  /// A copy that can be edited on screen without touching the live schedule
+  /// until it is saved.
+  WorkingSchedule copy() => WorkingSchedule.fromJson(Map<String, Object?>.from(toJson()));
+
   bool isOpenOn(DateTime d) {
     if (paused) return false;
     if (offDays.contains(dayKey(d))) return false;

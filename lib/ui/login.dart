@@ -126,13 +126,12 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                   const SizedBox(height: 18),
                   Center(
-                    child: TextButton.icon(
+                    child: TextButton(
                       onPressed: () => Navigator.push(
                         context,
                         MaterialPageRoute(builder: (_) => const DoctorLoginPage()),
                       ),
-                      icon: const Icon(Icons.lock_outline_rounded, size: 15, color: Pal.muted),
-                      label: const Text('دخول إدارة العيادة',
+                      child: const Text('دخول إدارة العيادة',
                           style: TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, color: Pal.muted)),
                     ),
                   ),

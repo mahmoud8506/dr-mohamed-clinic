@@ -959,15 +959,18 @@ class VisitTypesAdminPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final repo = App.repo;
-    final types = repo.visitTypes;
     return ScreenFrame(
       title: 'أنواع الزيارة',
       subtitle: 'المدة والسعر لكل نوع',
       onBack: () => Navigator.pop(context),
-      child: Column(
+      // Rebuilds on its own so a deleted or added type disappears from the
+      // list immediately instead of waiting for the screen to be reopened.
+      child: AnimatedBuilder(
+        animation: repo,
+        builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final t in types) ...[
+          for (final t in repo.visitTypes) ...[
             CardBox(
               padding: const EdgeInsets.all(16),
               child: Row(
@@ -1009,6 +1012,7 @@ class VisitTypesAdminPage extends StatelessWidget {
             onTap: () => _edit(context, null),
           ),
         ],
+        ),
       ),
     );
   }
@@ -1071,7 +1075,8 @@ class _HoursAdminPageState extends State<HoursAdminPage> {
   @override
   void initState() {
     super.initState();
-    _s = App.repo.schedule;
+    // Edit a copy: backing out without saving must not change the real hours.
+    _s = App.repo.schedule.copy();
   }
 
   Future<void> _pickTime(int weekday, bool isOpen) async {
