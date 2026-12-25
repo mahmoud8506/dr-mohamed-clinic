@@ -1690,63 +1690,76 @@ class _PatientLoginCard extends StatelessWidget {
       animation: repo,
       builder: (context, _) {
         final user = repo.usernameFor(phone);
+        final hasLogin = repo.hasLogin(phone);
         final isDefault = repo.hasDefaultPass(phone);
         return CardBox(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.key_rounded, size: 18, color: Pal.green),
-              const SizedBox(width: 8),
-              Text('بيانات الدخول', style: Txt.h3),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text('اسم المستخدم: $user', style: Txt.small),
-          const SizedBox(height: 2),
-          Text(
-            isDefault
-                ? 'كلمة المرور: ${repo.defaultPatientPass} (افتراضية - اطلب منها تغييرها)'
-                : 'كلمة المرور: تم تعيينها - لا تُعرض',
-            style: isDefault
-                ? const TextStyle(fontFamily: 'Cairo', fontSize: 12, color: Pal.amber, fontWeight: FontWeight.w700)
-                : Txt.tiny,
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: GhostButton(
-                  label: 'إرسال البيانات واتساب',
-                  icon: Icons.chat_outlined,
-                  height: 42,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => WhatsAppPreviewPage(
-                        phone: phone,
-                        message: repo.credentialsMessage(phone, repo.clinic),
-                        subtitle: 'بيانات الدخول',
-                      ),
-                    ),
-                  ),
-                ),
+              Row(
+                children: [
+                  const Icon(Icons.key_rounded, size: 18, color: Pal.green),
+                  const SizedBox(width: 8),
+                  Text('بيانات الدخول', style: Txt.h3),
+                ],
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: GhostButton(
-                  label: 'تعديل البيانات',
+              const SizedBox(height: 8),
+              if (!hasLogin) ...[
+                Text('لسه مفيش دخول. بيتفعّل تلقائياً أول ما يتم تأكيد حجزها.',
+                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 12.5, color: Pal.muted)),
+                const SizedBox(height: 10),
+                GhostButton(
+                  label: 'تعيين بيانات دخول',
                   icon: Icons.edit_outlined,
                   height: 42,
                   onTap: () => _edit(context),
                 ),
-              ),
+              ] else ...[
+                Text('اسم المستخدم: $user', style: Txt.small),
+                const SizedBox(height: 2),
+                Text(
+                  isDefault
+                      ? 'كلمة المرور: ${repo.defaultPatientPass} (افتراضية - اطلب منها تغييرها)'
+                      : 'كلمة المرور: خاصة بيها - سجلت حسابها أو تم تعيينها',
+                  style: isDefault
+                      ? const TextStyle(fontFamily: 'Cairo', fontSize: 12, color: Pal.amber, fontWeight: FontWeight.w700)
+                      : Txt.tiny,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: GhostButton(
+                        label: 'إرسال البيانات واتساب',
+                        icon: Icons.chat_outlined,
+                        height: 42,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => WhatsAppPreviewPage(
+                              phone: phone,
+                              message: repo.credentialsMessage(phone, repo.clinic),
+                              subtitle: 'بيانات الدخول',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: GhostButton(
+                        label: 'تعديل البيانات',
+                        icon: Icons.edit_outlined,
+                        height: 42,
+                        onTap: () => _edit(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
-        ],
-      ),
         );
       },
     );

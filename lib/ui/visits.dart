@@ -473,9 +473,82 @@ class _AccountPageState extends State<AccountPage> {
     if (err == null) showToast(context, _loginMode ? 'تم تسجيل الدخول' : 'تم إنشاء الحساب');
   }
 
+  Future<void> _changePass(BuildContext context) async {
+    final repo = App.repo;
+    final phone = repo.patient?.phone ?? '';
+    if (phone.isEmpty) return;
+    final needsCurrent = !repo.hasDefaultPass(phone);
+    final current = TextEditingController();
+    final next = TextEditingController();
+    final again = TextEditingController();
+    String? err;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text('تغيير كلمة المرور', style: Txt.h3),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (needsCurrent) ...[
+                  const FieldLabel('كلمة المرور الحالية'),
+                  AppInput(controller: current, hint: '••••', obscure: true),
+                  const SizedBox(height: 12),
+                ],
+                const FieldLabel('كلمة المرور الجديدة'),
+                AppInput(controller: next, hint: '٤ أحرف على الأقل', obscure: true),
+                const SizedBox(height: 12),
+                const FieldLabel('تأكيد كلمة المرور'),
+                AppInput(controller: again, hint: '••••', obscure: true),
+                if (err != null) ...[
+                  const SizedBox(height: 10),
+                  Text(err!, style: const TextStyle(fontFamily: 'Cairo', color: Pal.red, fontSize: 13)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo', color: Pal.muted))),
+            TextButton(
+              onPressed: () async {
+                if (next.text.trim() != again.text.trim()) {
+                  setD(() => err = 'كلمتا المرور غير متطابقتين');
+                  return;
+                }
+                final e = await repo.changePatientPass(phone, current: current.text, next: next.text);
+                if (e != null) {
+                  setD(() => err = e);
+                  return;
+                }
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              },
+              child: const Text('حفظ',
+                  style: TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+      ),
+    );
+    current.dispose();
+    next.dispose();
+    again.dispose();
+    if (ok == true && context.mounted) showToast(context, 'تم تغيير كلمة المرور');
+  }
+
   @override
   Widget build(BuildContext context) {
     final repo = App.repo;
+    // Listens to the data, so the default-password warning disappears the
+    // moment she changes it, without leaving the page.
+    return AnimatedBuilder(
+      animation: repo,
+      builder: (context, _) {
     final p = repo.patient;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -507,7 +580,37 @@ class _AccountPageState extends State<AccountPage> {
                 ),
                 const SizedBox(height: 18),
                 Text('حسابك يتيح لك متابعة كل مواعيدك وإشعاراتك من أي وقت.', style: Txt.small),
+                if (repo.hasDefaultPass(p.phone)) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Pal.amber.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Pal.amber.withValues(alpha: 0.35)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.lock_open_rounded, size: 18, color: Pal.amber),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'كلمة المرور بتاعتك لسه ${repo.defaultPatientPass} الافتراضية. غيّريها الآن عشان محدش يدخل حسابك.',
+                            style: const TextStyle(fontFamily: 'Cairo', fontSize: 12.5, color: Pal.amber, height: 1.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
+                GhostButton(
+                  label: 'تغيير كلمة المرور',
+                  icon: Icons.password_rounded,
+                  height: 44,
+                  onTap: () => _changePass(context),
+                ),
+                const SizedBox(height: 10),
                 GhostButton(
                   label: 'تسجيل الخروج',
                   icon: Icons.logout_rounded,
@@ -573,6 +676,8 @@ class _AccountPageState extends State<AccountPage> {
             ),
           ),
       ],
+    );
+      },
     );
   }
 }
