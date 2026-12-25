@@ -963,10 +963,15 @@ class AppRepo extends ChangeNotifier {
       // The visits on screen belong to the account: drop the remembered phone
       // so nothing of them stays visible after the session ends.
       guestPhone = '';
-      await _setSetting('guest_phone', '');
     }
-    await _setSetting('patient_phone', '');
     notifyListeners();
+    await Future.any<void>([
+      () async {
+        if (was != null) await _setSetting('guest_phone', '');
+        await _setSetting('patient_phone', '');
+      }(),
+      Future<void>.delayed(const Duration(milliseconds: 250)),
+    ]);
   }
 
   Future<bool> _isDefaultDoctorPass() async {
@@ -1020,10 +1025,15 @@ class AppRepo extends ChangeNotifier {
   }
 
   Future<void> logoutDoctor() async {
+    // The screen leaves at once; the stored session is cleared in the same
+    // breath, but never held longer than a blink so exit feels immediate.
     doctorIn = false;
     staffRole = 'doctor';
-    await _setSetting('doctor_session', '');
     notifyListeners();
+    await Future.any<void>([
+      _setSetting('doctor_session', ''),
+      Future<void>.delayed(const Duration(milliseconds: 250)),
+    ]);
   }
 
   Future<void> setDoctorPassword(String pass) async {
