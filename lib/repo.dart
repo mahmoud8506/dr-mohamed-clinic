@@ -1780,6 +1780,12 @@ class AppRepo extends ChangeNotifier {
   // and pushes what changed, then takes what changed elsewhere. Nothing here
   // runs when the phone has no network: the app keeps working on its own.
 
+  /// The shared address is compiled in, so the doctor never types it. The key
+  /// comes from the build's own secret (`--dart-define=SYNC_KEY=…`), so it is
+  /// not in the repository either; a device that already holds a key keeps it.
+  static const String defaultSyncUrl = String.fromEnvironment('SYNC_URL');
+  static const String defaultSyncKey = String.fromEnvironment('SYNC_KEY');
+
   String syncUrl = '';
   String syncKey = '';
   String syncLastAt = '';
@@ -1811,6 +1817,15 @@ class AppRepo extends ChangeNotifier {
   Future<void> loadSyncSettings() async {
     syncUrl = await _getSetting('sync_url') ?? '';
     syncKey = await _getSetting('sync_key') ?? '';
+    // First run on a device: take the address and key the build carries.
+    if (syncUrl.isEmpty && defaultSyncUrl.isNotEmpty) {
+      syncUrl = defaultSyncUrl;
+      await _setSetting('sync_url', syncUrl);
+    }
+    if (syncKey.isEmpty && defaultSyncKey.isNotEmpty) {
+      syncKey = defaultSyncKey;
+      await _setSetting('sync_key', syncKey);
+    }
     syncLastAt = await _getSetting('sync_last_at') ?? '';
     syncPushedAt = await _getSetting('sync_pushed_at') ?? '';
     if (syncEnabled && _syncPeriodic == null) {
