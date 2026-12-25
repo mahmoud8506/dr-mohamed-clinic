@@ -106,15 +106,15 @@ class PatientHomePage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('زيارتك القادمة', style: TextStyle(fontFamily: 'Tajawal', fontSize: 13, color: Colors.white.withValues(alpha: 0.8))),
+                Text('زيارتك القادمة', style: TextStyle(fontFamily: 'Cairo', fontSize: 13, color: Colors.white.withValues(alpha: 0.8))),
                 const SizedBox(height: 8),
                 Text(
                   '${dayLabel(next.when)} - ${next.time.isEmpty ? 'قائمة انتظار' : timeLabel(next.time)}',
-                  style: const TextStyle(fontFamily: 'Tajawal', fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white),
+                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white),
                 ),
                 const SizedBox(height: 6),
                 Text('${next.visitTypeName} - رقم الحجز ${next.ref}',
-                    style: TextStyle(fontFamily: 'Tajawal', fontSize: 14, color: Colors.white.withValues(alpha: 0.9))),
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 14, color: Colors.white.withValues(alpha: 0.9))),
                 ArrivalCountdown(booking: next, color: Colors.white, large: true),
                 QueuePosition(booking: next, color: Colors.white, large: true),
                 const SizedBox(height: 14),
@@ -124,7 +124,7 @@ class PatientHomePage extends StatelessWidget {
                     const Spacer(),
                     TextButton(
                       onPressed: onVisits,
-                      child: const Text('التفاصيل', style: TextStyle(fontFamily: 'Tajawal', color: Colors.white, fontWeight: FontWeight.w700)),
+                      child: const Text('التفاصيل', style: TextStyle(fontFamily: 'Cairo', color: Colors.white, fontWeight: FontWeight.w700)),
                     ),
                   ],
                 ),

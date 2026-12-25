@@ -91,10 +91,10 @@ class _BackupPageState extends State<BackupPage> {
                 DropdownButtonFormField<String>(
                   value: _freq,
                   items: const [
-                    DropdownMenuItem(value: 'off', child: Text('متوقف', style: TextStyle(fontFamily: 'Tajawal'))),
-                    DropdownMenuItem(value: 'daily', child: Text('كل يوم', style: TextStyle(fontFamily: 'Tajawal'))),
-                    DropdownMenuItem(value: 'weekly', child: Text('كل أسبوع', style: TextStyle(fontFamily: 'Tajawal'))),
-                    DropdownMenuItem(value: 'monthly', child: Text('كل شهر', style: TextStyle(fontFamily: 'Tajawal'))),
+                    DropdownMenuItem(value: 'off', child: Text('متوقف', style: TextStyle(fontFamily: 'Cairo'))),
+                    DropdownMenuItem(value: 'daily', child: Text('كل يوم', style: TextStyle(fontFamily: 'Cairo'))),
+                    DropdownMenuItem(value: 'weekly', child: Text('كل أسبوع', style: TextStyle(fontFamily: 'Cairo'))),
+                    DropdownMenuItem(value: 'monthly', child: Text('كل شهر', style: TextStyle(fontFamily: 'Cairo'))),
                   ],
                   onChanged: (v) async {
                     final freq = v ?? _freq;

@@ -101,14 +101,14 @@ class _RevenuePageState extends State<RevenuePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('إجمالي الإيراد',
-                    style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, color: Colors.white.withValues(alpha: 0.85))),
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: Colors.white.withValues(alpha: 0.85))),
                 const SizedBox(height: 6),
                 Text('${arNum(total)} ج.م',
                     style: const TextStyle(
-                        fontFamily: 'Tajawal', fontSize: 28, fontWeight: FontWeight.w700, color: Colors.white)),
+                        fontFamily: 'Cairo', fontSize: 28, fontWeight: FontWeight.w700, color: Colors.white)),
                 const SizedBox(height: 4),
                 Text('${arNum(rows.length)} زيارة مكتملة',
-                    style: TextStyle(fontFamily: 'Tajawal', fontSize: 12, color: Colors.white.withValues(alpha: 0.85))),
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: Colors.white.withValues(alpha: 0.85))),
               ],
             ),
           ),
@@ -126,7 +126,7 @@ class _RevenuePageState extends State<RevenuePage> {
                     const SizedBox(width: 12),
                     Text('${arNum(e.value)} ج.م',
                         style: const TextStyle(
-                            fontFamily: 'Tajawal', fontSize: 14, fontWeight: FontWeight.w700, color: Pal.green)),
+                            fontFamily: 'Cairo', fontSize: 14, fontWeight: FontWeight.w700, color: Pal.green)),
                   ],
                 ),
               ),
@@ -179,7 +179,7 @@ class _RevenuePageState extends State<RevenuePage> {
                     ),
                     Text(priceLabel(b.price == null ? null : b.total),
                         style: const TextStyle(
-                            fontFamily: 'Tajawal', fontSize: 14, fontWeight: FontWeight.w700, color: Pal.green)),
+                            fontFamily: 'Cairo', fontSize: 14, fontWeight: FontWeight.w700, color: Pal.green)),
                   ],
                 ),
               ),
@@ -197,7 +197,7 @@ class _RevenuePageState extends State<RevenuePage> {
     Map<String, int> byType,
     Map<String, int> byTypeCount,
   ) async {
-    final data = await rootBundle.load('assets/fonts/Tajawal-Regular.ttf');
+    final data = await rootBundle.load('assets/fonts/Cairo-Regular.ttf');
     final font = pw.Font.ttf(data);
     final doc = pw.Document();
     final c = App.repo.clinic;

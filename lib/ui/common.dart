@@ -83,7 +83,7 @@ class PrimaryButton extends StatelessWidget {
           disabledForegroundColor: Pal.muted,
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: const TextStyle(fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 17, fontWeight: FontWeight.w700),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -123,7 +123,7 @@ class GhostButton extends StatelessWidget {
           foregroundColor: color,
           side: BorderSide(color: color.withValues(alpha: 0.35)),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-          textStyle: const TextStyle(fontFamily: 'Tajawal', fontSize: 15, fontWeight: FontWeight.w500),
+          textStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 15, fontWeight: FontWeight.w500),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -208,7 +208,7 @@ class StatusChip extends StatelessWidget {
         children: [
           Container(width: 6, height: 6, decoration: BoxDecoration(color: fg, shape: BoxShape.circle)),
           const SizedBox(width: 6),
-          Text(label, style: TextStyle(fontFamily: 'Tajawal', fontSize: small ? 11.5 : 12.5, color: fg, fontWeight: FontWeight.w700)),
+          Text(label, style: TextStyle(fontFamily: 'Cairo', fontSize: small ? 11.5 : 12.5, color: fg, fontWeight: FontWeight.w700)),
         ],
       ),
     );
@@ -366,7 +366,7 @@ class _ArrivalCountdownState extends State<ArrivalCountdown> {
             child: Text(
               text,
               style: TextStyle(
-                fontFamily: 'Tajawal',
+                fontFamily: 'Cairo',
                 fontSize: widget.large ? 13.5 : 11.5,
                 fontWeight: FontWeight.w700,
                 color: color,
@@ -433,7 +433,7 @@ class _QueuePositionState extends State<QueuePosition> {
             child: Text(
               line,
               style: TextStyle(
-                fontFamily: 'Tajawal',
+                fontFamily: 'Cairo',
                 fontSize: widget.large ? 13.5 : 11.5,
                 fontWeight: FontWeight.w700,
                 color: color,
@@ -453,7 +453,7 @@ class FieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Text(text, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 14, fontWeight: FontWeight.w500, color: Pal.ink)),
+        child: Text(text, style: const TextStyle(fontFamily: 'Cairo', fontSize: 14, fontWeight: FontWeight.w500, color: Pal.ink)),
       );
 }
 
@@ -488,7 +488,7 @@ class AppInput extends StatelessWidget {
       maxLines: obscure ? 1 : maxLines,
       textInputAction: textInputAction,
       onChanged: onChanged,
-      style: const TextStyle(fontFamily: 'Tajawal', fontSize: 15.5, color: Pal.ink),
+      style: const TextStyle(fontFamily: 'Cairo', fontSize: 15.5, color: Pal.ink),
       decoration: InputDecoration(
         hintText: hint,
         prefixIcon: icon == null ? null : Icon(icon, size: 20, color: Pal.muted),
@@ -570,7 +570,7 @@ class KeyValueRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (label != null) Text(label!, style: Txt.tiny),
-              Text(value, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 14.5, height: 1.55, color: Pal.ink)),
+              Text(value, style: const TextStyle(fontFamily: 'Cairo', fontSize: 14.5, height: 1.55, color: Pal.ink)),
             ],
           ),
         ),
@@ -646,7 +646,7 @@ class AppShell extends StatelessWidget {
                       child: Row(
                         children: [
                           Expanded(
-                            child: Text(title, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 20, fontWeight: FontWeight.w700, color: Pal.ink)),
+                            child: Text(title, style: const TextStyle(fontFamily: 'Cairo', fontSize: 20, fontWeight: FontWeight.w700, color: Pal.ink)),
                           ),
                           ...actions,
                         ],
@@ -678,7 +678,7 @@ class AppShell extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(title, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 19, fontWeight: FontWeight.w700, color: Pal.ink)),
+                      child: Text(title, style: const TextStyle(fontFamily: 'Cairo', fontSize: 19, fontWeight: FontWeight.w700, color: Pal.ink)),
                     ),
                     ...actions,
                   ],
@@ -716,7 +716,7 @@ class AppShell extends StatelessWidget {
                           Text(
                             items[i].label,
                             style: TextStyle(
-                              fontFamily: 'Tajawal',
+                              fontFamily: 'Cairo',
                               fontSize: 11.5,
                               fontWeight: active ? FontWeight.w700 : FontWeight.w400,
                               color: active ? Pal.green : Pal.muted,
@@ -780,7 +780,7 @@ class _Sidebar extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(brand, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 14.5, fontWeight: FontWeight.w700, color: Pal.ink)),
+                        Text(brand, style: const TextStyle(fontFamily: 'Cairo', fontSize: 14.5, fontWeight: FontWeight.w700, color: Pal.ink)),
                         Text(brandSub, style: Txt.tiny),
                       ],
                     ),
@@ -809,7 +809,7 @@ class _Sidebar extends StatelessWidget {
                         Text(
                           items[i].label,
                           style: TextStyle(
-                            fontFamily: 'Tajawal',
+                            fontFamily: 'Cairo',
                             fontSize: 15,
                             fontWeight: i == index ? FontWeight.w700 : FontWeight.w500,
                             color: i == index ? Pal.green : Pal.ink,
@@ -831,7 +831,7 @@ class _Sidebar extends StatelessWidget {
 
 void showToast(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(message, style: const TextStyle(fontFamily: 'Tajawal')), duration: const Duration(seconds: 3)),
+    SnackBar(content: Text(message, style: const TextStyle(fontFamily: 'Cairo')), duration: const Duration(seconds: 3)),
   );
 }
 
@@ -844,8 +844,8 @@ Future<bool> confirmDialog(BuildContext context, {required String title, require
       title: Text(title, style: Txt.h3),
       content: Text(body, style: Txt.body),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(no, style: const TextStyle(fontFamily: 'Tajawal', color: Pal.muted))),
-        TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(yes, style: const TextStyle(fontFamily: 'Tajawal', color: Pal.green, fontWeight: FontWeight.w700))),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(no, style: const TextStyle(fontFamily: 'Cairo', color: Pal.muted))),
+        TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(yes, style: const TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w700))),
       ],
     ),
   );

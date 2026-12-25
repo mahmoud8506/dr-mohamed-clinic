@@ -70,7 +70,7 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  Text(c.name, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 19, fontWeight: FontWeight.w700, color: Pal.ink), textAlign: TextAlign.center),
+                  Text(c.name, style: const TextStyle(fontFamily: 'Cairo', fontSize: 19, fontWeight: FontWeight.w700, color: Pal.ink), textAlign: TextAlign.center),
                   const SizedBox(height: 4),
                   Text(c.doctor, style: Txt.small, textAlign: TextAlign.center),
                   Text(c.title1, style: Txt.small, textAlign: TextAlign.center),
@@ -95,7 +95,7 @@ class _LoginPageState extends State<LoginPage> {
                         AppInput(controller: _pass, hint: '••••', obscure: true),
                         if (_error != null) ...[
                           const SizedBox(height: 10),
-                          Text(_error!, style: const TextStyle(fontFamily: 'Tajawal', color: Pal.red, fontSize: 13)),
+                          Text(_error!, style: const TextStyle(fontFamily: 'Cairo', color: Pal.red, fontSize: 13)),
                         ],
                         const SizedBox(height: 14),
                         PrimaryButton(
@@ -111,13 +111,13 @@ class _LoginPageState extends State<LoginPage> {
                           }),
                           child: Text(
                             _register ? 'عندي حساب بالفعل - دخول' : 'معنديش حساب - تسجيل حساب جديد',
-                            style: const TextStyle(fontFamily: 'Tajawal', color: Pal.green),
+                            style: const TextStyle(fontFamily: 'Cairo', color: Pal.green),
                           ),
                         ),
                         TextButton(
                           onPressed: widget.onGuest,
                           child: const Text('الدخول كزائرة',
-                              style: TextStyle(fontFamily: 'Tajawal', color: Pal.muted)),
+                              style: TextStyle(fontFamily: 'Cairo', color: Pal.muted)),
                         ),
                       ],
                     ),
@@ -130,7 +130,7 @@ class _LoginPageState extends State<LoginPage> {
                         MaterialPageRoute(builder: (_) => const DoctorLoginPage()),
                       ),
                       child: const Text('دخول إدارة العيادة',
-                          style: TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, color: Pal.muted)),
+                          style: TextStyle(fontFamily: 'Cairo', fontSize: 12.5, color: Pal.muted)),
                     ),
                   ),
                   Text('بياناتك محفوظة على جهازك فقط', style: Txt.tiny, textAlign: TextAlign.center),

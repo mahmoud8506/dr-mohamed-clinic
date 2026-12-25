@@ -46,11 +46,11 @@ class _MyVisitsPageState extends State<MyVisitsPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('لاحقاً', style: TextStyle(fontFamily: 'Tajawal', color: Pal.muted)),
+              child: const Text('لاحقاً', style: TextStyle(fontFamily: 'Cairo', color: Pal.muted)),
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('إرسال', style: TextStyle(fontFamily: 'Tajawal', color: Pal.green, fontWeight: FontWeight.w700)),
+              child: const Text('إرسال', style: TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w700)),
             ),
           ],
         ),
@@ -147,7 +147,7 @@ class _Segmented extends StatelessWidget {
               child: Text(
                 label,
                 style: TextStyle(
-                  fontFamily: 'Tajawal',
+                  fontFamily: 'Cairo',
                   fontSize: 14.5,
                   fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                   color: active ? Pal.green : Pal.muted,
@@ -192,8 +192,8 @@ class BookingCard extends StatelessWidget {
                   children: [
                     Text(weekdayAr[d.weekday], style: Txt.tiny),
                     Text(arNum(d.day),
-                        style: const TextStyle(fontFamily: 'Tajawal', fontSize: 20, fontWeight: FontWeight.w700, color: Pal.ink)),
-                    Text(monthAr[d.month - 1], style: const TextStyle(fontFamily: 'Tajawal', fontSize: 9.5, color: Pal.muted)),
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 20, fontWeight: FontWeight.w700, color: Pal.ink)),
+                    Text(monthAr[d.month - 1], style: const TextStyle(fontFamily: 'Cairo', fontSize: 9.5, color: Pal.muted)),
                   ],
                 ),
               ),
@@ -229,7 +229,7 @@ class BookingCard extends StatelessWidget {
                         decoration: BoxDecoration(color: Pal.amberSoft, borderRadius: BorderRadius.circular(10)),
                         child: Text(
                           'مقترح: ${dayLabel(parseDay(b.proposedDay))} - ${timeLabel(b.proposedTime)}',
-                          style: const TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, color: Pal.amber),
+                          style: const TextStyle(fontFamily: 'Cairo', fontSize: 12.5, color: Pal.amber),
                         ),
                       ),
                     ],
@@ -550,7 +550,7 @@ class _AccountPageState extends State<AccountPage> {
                 AppInput(controller: _pass, hint: '٤ أحرف على الأقل', obscure: true, icon: Icons.lock_outline_rounded),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Text(_error!, style: const TextStyle(fontFamily: 'Tajawal', color: Pal.red, fontSize: 13.5)),
+                  Text(_error!, style: const TextStyle(fontFamily: 'Cairo', color: Pal.red, fontSize: 13.5)),
                 ],
                 const SizedBox(height: 18),
                 PrimaryButton(
@@ -566,7 +566,7 @@ class _AccountPageState extends State<AccountPage> {
                   }),
                   child: Text(
                     _loginMode ? 'ليس لديك حساب؟ أنشئ حساباً' : 'لديك حساب؟ سجل الدخول',
-                    style: const TextStyle(fontFamily: 'Tajawal', color: Pal.green, fontWeight: FontWeight.w500),
+                    style: const TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w500),
                   ),
                 ),
               ],

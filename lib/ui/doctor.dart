@@ -85,7 +85,7 @@ class _DoctorLoginPageState extends State<DoctorLoginPage> {
             AppInput(controller: _pass, hint: '••••', obscure: true, icon: Icons.key_outlined),
             if (_error != null) ...[
               const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(fontFamily: 'Tajawal', color: Pal.red, fontSize: 13.5)),
+              Text(_error!, style: const TextStyle(fontFamily: 'Cairo', color: Pal.red, fontSize: 13.5)),
             ],
             const SizedBox(height: 16),
             PrimaryButton(label: _busy ? 'جارٍ...' : 'دخول', enabled: !_busy, onTap: _login),
@@ -136,7 +136,7 @@ class _DoctorShellState extends State<DoctorShell> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(color: Pal.amberSoft, borderRadius: BorderRadius.circular(20)),
-            child: Text('${arNum(pending)} طلب', style: const TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, color: Pal.amber, fontWeight: FontWeight.w700)),
+            child: Text('${arNum(pending)} طلب', style: const TextStyle(fontFamily: 'Cairo', fontSize: 12.5, color: Pal.amber, fontWeight: FontWeight.w700)),
           ),
         const SizedBox(width: 10),
       ],
@@ -197,7 +197,7 @@ class DoctorRequestsPage extends StatelessWidget {
                       const SizedBox(height: 6),
                       Text(
                         arNum([stats['today'], stats['pending'], stats['week']][i]),
-                        style: const TextStyle(fontFamily: 'Tajawal', fontSize: 24, fontWeight: FontWeight.w700, color: Pal.green),
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 24, fontWeight: FontWeight.w700, color: Pal.green),
                       ),
                     ],
                   ),
@@ -257,7 +257,7 @@ class _RequestCard extends StatelessWidget {
                 child: Center(
                   child: Text(
                     b.patientName.isEmpty ? '؟' : b.patientName.characters.first,
-                    style: const TextStyle(fontFamily: 'Tajawal', fontSize: 18, fontWeight: FontWeight.w700, color: Pal.green),
+                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 18, fontWeight: FontWeight.w700, color: Pal.green),
                   ),
                 ),
               ),
@@ -286,10 +286,10 @@ class _RequestCard extends StatelessWidget {
                   isReschedule && b.proposedDay.isNotEmpty
                       ? '${dayLabel(parseDay(b.proposedDay))} - ${timeLabel(b.proposedTime)}'
                       : (waitlist ? '${dayLabel(d)} - قائمة انتظار' : '${dayLabel(d)} - ${timeLabel(b.time)}'),
-                  style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, color: Pal.ink),
+                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 13.5, color: Pal.ink),
                 ),
                 const Spacer(),
-                Text(priceLabel(b.price), style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13, color: Pal.muted)),
+                Text(priceLabel(b.price), style: const TextStyle(fontFamily: 'Cairo', fontSize: 13, color: Pal.muted)),
               ],
             ),
           ),
@@ -351,8 +351,8 @@ class _RequestCard extends StatelessWidget {
         title: Text('تم القبول', style: Txt.h3),
         content: Text('تم تأكيد الموعد وإشعار المريض. إرسال رسالة واتساب الآن؟', style: Txt.body),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لاحقاً', style: TextStyle(fontFamily: 'Tajawal', color: Pal.muted))),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('واتساب', style: TextStyle(fontFamily: 'Tajawal', color: Pal.green, fontWeight: FontWeight.w700))),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لاحقاً', style: TextStyle(fontFamily: 'Cairo', color: Pal.muted))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('واتساب', style: TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w700))),
         ],
       ),
     );
@@ -389,8 +389,8 @@ class _RequestCard extends StatelessWidget {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع', style: TextStyle(fontFamily: 'Tajawal', color: Pal.muted))),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('رفض', style: TextStyle(fontFamily: 'Tajawal', color: Pal.red, fontWeight: FontWeight.w700))),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع', style: TextStyle(fontFamily: 'Cairo', color: Pal.muted))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('رفض', style: TextStyle(fontFamily: 'Cairo', color: Pal.red, fontWeight: FontWeight.w700))),
         ],
       ),
     );
@@ -535,7 +535,7 @@ class _WhatsAppPreviewPageState extends State<WhatsAppPreviewPage> {
                   minLines: 8,
                   maxLines: null,
                   keyboardType: TextInputType.multiline,
-                  style: const TextStyle(fontFamily: 'Tajawal', fontSize: 14.5, height: 1.7, color: Pal.ink),
+                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 14.5, height: 1.7, color: Pal.ink),
                   decoration: const InputDecoration(
                     border: InputBorder.none,
                     isDense: true,
@@ -688,7 +688,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                     Text('عدد المواعيد', style: Txt.tiny),
                     const SizedBox(height: 4),
                     Text(arNum(list.length),
-                        style: const TextStyle(fontFamily: 'Tajawal', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
                   ],
                 ),
               ),
@@ -703,7 +703,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                     Text('المتوقع', style: Txt.tiny),
                     const SizedBox(height: 4),
                     Text(noPrice == counted.length && counted.isNotEmpty ? 'لم تُحدَّد' : '${arNum(income)} ج.م',
-                        style: const TextStyle(fontFamily: 'Tajawal', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
                     if (noPrice > 0 && noPrice < counted.length)
                       Text('+ ${arNum(noPrice)} بدون سعر', style: Txt.tiny),
                   ],
@@ -729,7 +729,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                 if (late > 0) 'متأخرة عن موعدها ${arNum(late)}',
               ].join(' - '),
               style: late > 0
-                  ? const TextStyle(fontFamily: 'Tajawal', fontSize: 11.5, color: Pal.red, fontWeight: FontWeight.w700)
+                  ? const TextStyle(fontFamily: 'Cairo', fontSize: 11.5, color: Pal.red, fontWeight: FontWeight.w700)
                   : Txt.tiny,
             ),
           );
@@ -752,7 +752,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                   Column(
                     children: [
                       Text(timeLabel(b.time),
-                          style: const TextStyle(fontFamily: 'Tajawal', fontSize: 15, fontWeight: FontWeight.w700, color: Pal.green)),
+                          style: const TextStyle(fontFamily: 'Cairo', fontSize: 15, fontWeight: FontWeight.w700, color: Pal.green)),
                       const SizedBox(height: 2),
                       Text('${arNum(b.durationMin)} د', style: Txt.tiny),
                     ],
@@ -787,7 +787,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                                 child: Text(
                                   b.ref,
                                   style: const TextStyle(
-                                      fontFamily: 'Tajawal',
+                                      fontFamily: 'Cairo',
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
                                       color: Pal.ink),
@@ -801,7 +801,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                           Text(
                             'متأخرة ${arNum(repo.lateMinutes(b))} دقيقة عن موعدها',
                             style: const TextStyle(
-                                fontFamily: 'Tajawal', fontSize: 11, color: Pal.red, fontWeight: FontWeight.w700),
+                                fontFamily: 'Cairo', fontSize: 11, color: Pal.red, fontWeight: FontWeight.w700),
                           ),
                         if (b.arrivedAt.isNotEmpty)
                           Text(
@@ -812,7 +812,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                             ].join(' - '),
                             style: repo.waitingForHerTime(b) || repo.arrivedLate(b)
                                 ? const TextStyle(
-                                    fontFamily: 'Tajawal', fontSize: 11, color: Pal.amber, fontWeight: FontWeight.w700)
+                                    fontFamily: 'Cairo', fontSize: 11, color: Pal.amber, fontWeight: FontWeight.w700)
                                 : Txt.tiny,
                           ),
                       ],
@@ -827,7 +827,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                       child: Text(
                         arNum(numbers[b.id]),
                         style: const TextStyle(
-                            fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white),
+                            fontFamily: 'Cairo', fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -878,19 +878,19 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                       }
                     },
                     itemBuilder: (_) => [
-                      const PopupMenuItem(value: 'arrived', child: Text('وصلت العيادة', style: TextStyle(fontFamily: 'Tajawal'))),
-                      const PopupMenuItem(value: 'inroom', child: Text('في حجرة الكشف', style: TextStyle(fontFamily: 'Tajawal'))),
-                      const PopupMenuItem(value: 'done', child: Text('تمت الزيارة', style: TextStyle(fontFamily: 'Tajawal'))),
-                      const PopupMenuItem(value: 'edit', child: Text('تعديل الزيارة والسعر', style: TextStyle(fontFamily: 'Tajawal'))),
-                      const PopupMenuItem(value: 'move', child: Text('تأجيل الموعد', style: TextStyle(fontFamily: 'Tajawal'))),
+                      const PopupMenuItem(value: 'arrived', child: Text('وصلت العيادة', style: TextStyle(fontFamily: 'Cairo'))),
+                      const PopupMenuItem(value: 'inroom', child: Text('في حجرة الكشف', style: TextStyle(fontFamily: 'Cairo'))),
+                      const PopupMenuItem(value: 'done', child: Text('تمت الزيارة', style: TextStyle(fontFamily: 'Cairo'))),
+                      const PopupMenuItem(value: 'edit', child: Text('تعديل الزيارة والسعر', style: TextStyle(fontFamily: 'Cairo'))),
+                      const PopupMenuItem(value: 'move', child: Text('تأجيل الموعد', style: TextStyle(fontFamily: 'Cairo'))),
                       // Her place in the queue is his to set once she is in.
                       if (b.status == stArrived && repo.timeHasCome(b)) ...[
-                        const PopupMenuItem(value: 'up', child: Text('تقديم في الدور', style: TextStyle(fontFamily: 'Tajawal'))),
-                        const PopupMenuItem(value: 'down', child: Text('تأخير في الدور', style: TextStyle(fontFamily: 'Tajawal'))),
+                        const PopupMenuItem(value: 'up', child: Text('تقديم في الدور', style: TextStyle(fontFamily: 'Cairo'))),
+                        const PopupMenuItem(value: 'down', child: Text('تأخير في الدور', style: TextStyle(fontFamily: 'Cairo'))),
                       ],
-                      const PopupMenuItem(value: 'remind', child: Text('تذكير بالموعد', style: TextStyle(fontFamily: 'Tajawal'))),
-                      const PopupMenuItem(value: 'call', child: Text('اتصال', style: TextStyle(fontFamily: 'Tajawal'))),
-                      const PopupMenuItem(value: 'cancel', child: Text('إلغاء الموعد', style: TextStyle(fontFamily: 'Tajawal', color: Pal.red))),
+                      const PopupMenuItem(value: 'remind', child: Text('تذكير بالموعد', style: TextStyle(fontFamily: 'Cairo'))),
+                      const PopupMenuItem(value: 'call', child: Text('اتصال', style: TextStyle(fontFamily: 'Cairo'))),
+                      const PopupMenuItem(value: 'cancel', child: Text('إلغاء الموعد', style: TextStyle(fontFamily: 'Cairo', color: Pal.red))),
                     ],
                   ),
                 ],
@@ -924,9 +924,9 @@ class _DoctorAdminPageState extends State<DoctorAdminPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(c.name, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white)),
+              Text(c.name, style: const TextStyle(fontFamily: 'Cairo', fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white)),
               const SizedBox(height: 4),
-              Text(c.doctor, style: TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, color: Colors.white.withValues(alpha: 0.85))),
+              Text(c.doctor, style: TextStyle(fontFamily: 'Cairo', fontSize: 13.5, color: Colors.white.withValues(alpha: 0.85))),
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -1064,8 +1064,8 @@ class _MiniStat extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(value, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white)),
-          Text(label, style: TextStyle(fontFamily: 'Tajawal', fontSize: 11.5, color: Colors.white.withValues(alpha: 0.8))),
+          Text(value, style: const TextStyle(fontFamily: 'Cairo', fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white)),
+          Text(label, style: TextStyle(fontFamily: 'Cairo', fontSize: 11.5, color: Colors.white.withValues(alpha: 0.8))),
         ],
       ),
     );
@@ -1204,8 +1204,8 @@ class VisitTypesAdminPage extends StatelessWidget {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء', style: TextStyle(fontFamily: 'Tajawal', color: Pal.muted))),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ', style: TextStyle(fontFamily: 'Tajawal', color: Pal.green, fontWeight: FontWeight.w700))),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo', color: Pal.muted))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ', style: TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w700))),
         ],
       ),
     );
@@ -1307,7 +1307,7 @@ class _HoursAdminPageState extends State<HoursAdminPage> {
                     child: Text(
                       '${weekdayAr[d.weekday]} ${arNum(d.day)}',
                       style: TextStyle(
-                        fontFamily: 'Tajawal',
+                        fontFamily: 'Cairo',
                         fontSize: 12.5,
                         color: _s.offDays.contains(dayKey(d)) ? Pal.red : Pal.ink,
                       ),
@@ -1377,7 +1377,7 @@ class _TimeChip extends StatelessWidget {
       child: Row(
         children: [
           Text('$label ', style: Txt.tiny),
-          Text(value, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13, fontWeight: FontWeight.w700, color: Pal.ink)),
+          Text(value, style: const TextStyle(fontFamily: 'Cairo', fontSize: 13, fontWeight: FontWeight.w700, color: Pal.ink)),
         ],
       ),
     );
@@ -1438,7 +1438,7 @@ class _DurationAdminPageState extends State<DurationAdminPage> {
                           child: Text(
                             arNum(m),
                             style: TextStyle(
-                              fontFamily: 'Tajawal',
+                              fontFamily: 'Cairo',
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
                               color: _duration == m ? Colors.white : Pal.ink,
@@ -1481,7 +1481,7 @@ class _DurationAdminPageState extends State<DurationAdminPage> {
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: [for (final s in slots) Chip(label: Text(timeLabel(s), style: const TextStyle(fontFamily: 'Tajawal', fontSize: 12)))],
+                    children: [for (final s in slots) Chip(label: Text(timeLabel(s), style: const TextStyle(fontFamily: 'Cairo', fontSize: 12)))],
                   ),
               ],
             ),
@@ -1642,7 +1642,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
             AppInput(controller: _new, obscure: true),
             if (_error != null) ...[
               const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(fontFamily: 'Tajawal', color: Pal.red, fontSize: 13.5)),
+              Text(_error!, style: const TextStyle(fontFamily: 'Cairo', color: Pal.red, fontSize: 13.5)),
             ],
             const SizedBox(height: 18),
             PrimaryButton(
@@ -1717,7 +1717,7 @@ class PatientHistoryPage extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(arNum(visits.length),
                           style: const TextStyle(
-                              fontFamily: 'Tajawal', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
+                              fontFamily: 'Cairo', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
                     ],
                   ),
                 ),
@@ -1733,7 +1733,7 @@ class PatientHistoryPage extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(noPrice == done.length && done.isNotEmpty ? 'لم تُحدَّد' : '${arNum(total)} ج.م',
                           style: const TextStyle(
-                              fontFamily: 'Tajawal', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
+                              fontFamily: 'Cairo', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
                       if (noPrice > 0 && noPrice < done.length)
                         Text('+ ${arNum(noPrice)} بدون سعر', style: Txt.tiny),
                     ],
@@ -1769,7 +1769,7 @@ class PatientHistoryPage extends StatelessWidget {
                       children: [
                         Text(priceLabel(b.price),
                             style: TextStyle(
-                                fontFamily: 'Tajawal',
+                                fontFamily: 'Cairo',
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
                                 color: b.price == null ? Pal.muted : Pal.green)),
@@ -1895,7 +1895,7 @@ class _DoctorPatientsPageState extends State<DoctorPatientsPage> {
                         if (p.upcoming > 0)
                           Text('${arNum(p.upcoming)} قادمة',
                               style: const TextStyle(
-                                  fontFamily: 'Tajawal', fontSize: 11, color: Pal.green, fontWeight: FontWeight.w700)),
+                                  fontFamily: 'Cairo', fontSize: 11, color: Pal.green, fontWeight: FontWeight.w700)),
                       ],
                     ),
                     const SizedBox(width: 6),
@@ -1943,7 +1943,7 @@ Future<void> showVisitEditSheet(BuildContext context, Booking b) async {
               value: types.any((t) => t.id == typeId) ? typeId : null,
               items: [
                 for (final t in types)
-                  DropdownMenuItem(value: t.id, child: Text(t.name, style: const TextStyle(fontFamily: 'Tajawal'))),
+                  DropdownMenuItem(value: t.id, child: Text(t.name, style: const TextStyle(fontFamily: 'Cairo'))),
               ],
               onChanged: (v) => setSheet(() => typeId = v ?? typeId),
               decoration: const InputDecoration(hintText: 'اختر النوع'),
@@ -2035,7 +2035,7 @@ Future<void> showWalkInSheet(BuildContext context, String day) async {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text('${dayLabel(parseDay(day))} يوم مغلق - مفيش أوقات متاحة فيه. اختار يوم مفتوح.',
-                            style: const TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, color: Pal.red)),
+                            style: const TextStyle(fontFamily: 'Cairo', fontSize: 12.5, color: Pal.red)),
                       ),
                     ],
                   ),
@@ -2110,7 +2110,7 @@ Future<void> showWalkInSheet(BuildContext context, String day) async {
                           phoneCtrl.clear();
                           query = '';
                         }),
-                        child: const Text('تغيير', style: TextStyle(fontFamily: 'Tajawal', fontSize: 12)),
+                        child: const Text('تغيير', style: TextStyle(fontFamily: 'Cairo', fontSize: 12)),
                       ),
                     ],
                   ),
@@ -2130,7 +2130,7 @@ Future<void> showWalkInSheet(BuildContext context, String day) async {
                 value: type.id,
                 items: [
                   for (final t in types)
-                    DropdownMenuItem(value: t.id, child: Text(t.name, style: const TextStyle(fontFamily: 'Tajawal'))),
+                    DropdownMenuItem(value: t.id, child: Text(t.name, style: const TextStyle(fontFamily: 'Cairo'))),
                 ],
                 onChanged: (v) => setSheet(() {
                   final match = types.where((t) => t.id == v).toList();
@@ -2149,7 +2149,7 @@ Future<void> showWalkInSheet(BuildContext context, String day) async {
                   value: chosen,
                   items: [
                     for (final t in free)
-                      DropdownMenuItem(value: t, child: Text(timeLabel(t), style: const TextStyle(fontFamily: 'Tajawal'))),
+                      DropdownMenuItem(value: t, child: Text(timeLabel(t), style: const TextStyle(fontFamily: 'Cairo'))),
                   ],
                   onChanged: (v) => setSheet(() => slot = v),
                   decoration: const InputDecoration(hintText: 'اختر وقتاً'),
@@ -2330,7 +2330,7 @@ class StatsPage extends StatelessWidget {
                   children: [
                     Text(timeLabel('${e.key.toString().padLeft(2, '0')}:00'),
                         style: const TextStyle(
-                            fontFamily: 'Tajawal', fontSize: 14, fontWeight: FontWeight.w700, color: Pal.green)),
+                            fontFamily: 'Cairo', fontSize: 14, fontWeight: FontWeight.w700, color: Pal.green)),
                     const SizedBox(width: 12),
                     Expanded(
                       child: ClipRRect(
@@ -2373,7 +2373,7 @@ class _StatCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(value,
               style: const TextStyle(
-                  fontFamily: 'Tajawal', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
+                  fontFamily: 'Cairo', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
           const SizedBox(height: 2),
           Text(note, style: Txt.tiny),
         ],
@@ -2674,8 +2674,8 @@ class _StaffAdminPageState extends State<StaffAdminPage> {
               DropdownButtonFormField<String>(
                 value: role,
                 items: const [
-                  DropdownMenuItem(value: 'secretary', child: Text('سكرتيرة - أجندة اليوم فقط', style: TextStyle(fontFamily: 'Tajawal'))),
-                  DropdownMenuItem(value: 'doctor', child: Text('طبيب - كل الصفحات', style: TextStyle(fontFamily: 'Tajawal'))),
+                  DropdownMenuItem(value: 'secretary', child: Text('سكرتيرة - أجندة اليوم فقط', style: TextStyle(fontFamily: 'Cairo'))),
+                  DropdownMenuItem(value: 'doctor', child: Text('طبيب - كل الصفحات', style: TextStyle(fontFamily: 'Cairo'))),
                 ],
                 onChanged: (v) => setSheet(() => role = v ?? role),
                 decoration: const InputDecoration(),

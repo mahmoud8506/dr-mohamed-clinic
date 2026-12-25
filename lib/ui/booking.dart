@@ -285,20 +285,20 @@ class DayStrip extends StatelessWidget {
                   children: [
                     Text(weekdayAr[d.weekday],
                         style: TextStyle(
-                            fontFamily: 'Tajawal',
+                            fontFamily: 'Cairo',
                             fontSize: 11.5,
                             color: active ? Colors.white.withValues(alpha: 0.85) : Pal.muted)),
                     const SizedBox(height: 4),
                     Text(arNum(d.day),
                         style: TextStyle(
-                            fontFamily: 'Tajawal',
+                            fontFamily: 'Cairo',
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
                             color: active ? Colors.white : (open ? Pal.ink : Pal.muted))),
                     const SizedBox(height: 2),
                     Text(open ? (full ? 'مكتمل' : monthAr[d.month - 1]) : 'مغلق',
                         style: TextStyle(
-                            fontFamily: 'Tajawal',
+                            fontFamily: 'Cairo',
                             fontSize: 10,
                             color: active ? Colors.white.withValues(alpha: 0.8) : Pal.muted)),
                   ],
@@ -336,7 +336,7 @@ class SlotButton extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontFamily: 'Tajawal',
+            fontFamily: 'Cairo',
             fontSize: 14.5,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             color: selected ? Colors.white : Pal.ink,
@@ -486,7 +486,7 @@ class _DetailsPageState extends State<DetailsPage> {
                 AppInput(controller: _note, hint: 'أي تفاصيل تود إبلاغها للعيادة', maxLines: 2),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Text(_error!, style: const TextStyle(fontFamily: 'Tajawal', color: Pal.red, fontSize: 13.5)),
+                  Text(_error!, style: const TextStyle(fontFamily: 'Cairo', color: Pal.red, fontSize: 13.5)),
                 ],
                 const SizedBox(height: 18),
                 PrimaryButton(label: _busy ? 'جارٍ الإرسال...' : 'تأكيد الحجز', enabled: !_busy, onTap: _submit),
@@ -548,7 +548,7 @@ class BookingDonePage extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(booking.ref,
                           style: const TextStyle(
-                              fontFamily: 'Tajawal', fontSize: 26, fontWeight: FontWeight.w700, color: Pal.green)),
+                              fontFamily: 'Cairo', fontSize: 26, fontWeight: FontWeight.w700, color: Pal.green)),
                     ],
                   ),
                 ),

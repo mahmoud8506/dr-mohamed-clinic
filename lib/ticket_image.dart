@@ -143,7 +143,7 @@ TextPainter _painter(
       text: TextSpan(
         text: text,
         style: TextStyle(
-          fontFamily: 'Tajawal',
+          fontFamily: 'Cairo',
           fontSize: size,
           color: color,
           fontWeight: weight,

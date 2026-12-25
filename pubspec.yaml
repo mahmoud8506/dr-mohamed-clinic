@@ -34,11 +34,11 @@ flutter:
   assets:
     - assets/icon/
   fonts:
-    - family: Tajawal
+    - family: Cairo
       fonts:
-        - asset: assets/fonts/Tajawal-Regular.ttf
+        - asset: assets/fonts/Cairo-Regular.ttf
           weight: 400
-        - asset: assets/fonts/Tajawal-Medium.ttf
+        - asset: assets/fonts/Cairo-Medium.ttf
           weight: 500
-        - asset: assets/fonts/Tajawal-Bold.ttf
+        - asset: assets/fonts/Cairo-Bold.ttf
           weight: 700

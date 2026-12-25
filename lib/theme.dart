@@ -22,7 +22,7 @@ ThemeData buildTheme() {
   final base = ThemeData(
     useMaterial3: true,
     brightness: Brightness.light,
-    fontFamily: 'Tajawal',
+    fontFamily: 'Cairo',
     scaffoldBackgroundColor: Pal.cream,
     colorScheme: ColorScheme.fromSeed(
       seedColor: Pal.green,
@@ -39,14 +39,14 @@ ThemeData buildTheme() {
       elevation: 0,
       centerTitle: false,
       iconTheme: IconThemeData(color: Pal.ink),
-      titleTextStyle: TextStyle(fontFamily: 'Tajawal', fontSize: 20, fontWeight: FontWeight.w700, color: Pal.ink),
+      titleTextStyle: TextStyle(fontFamily: 'Cairo', fontSize: 20, fontWeight: FontWeight.w700, color: Pal.ink),
     ),
     dividerTheme: const DividerThemeData(color: Pal.line, thickness: 1, space: 1),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      hintStyle: const TextStyle(color: Pal.muted, fontFamily: 'Tajawal'),
+      hintStyle: const TextStyle(color: Pal.muted, fontFamily: 'Cairo'),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Pal.line)),
       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Pal.line)),
       focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Pal.green, width: 1.6)),
