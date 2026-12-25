@@ -147,23 +147,27 @@ class PatientHomePage extends StatelessWidget {
               _QuickCard(
                   icon: Icons.call_outlined,
                   title: 'اتصل بالعيادة',
-                  body: '${c.phone1} و ${c.phone2}',
+                  body: '${c.phone1} - ${c.phone2}',
                   onTap: () => launchUrl(Uri.parse('tel:${prettyPhone(c.phone1)}'))),
             _QuickCard(icon: Icons.location_on_outlined, title: 'العيادة', body: 'العنوان والمواعيد والخريطة', onTap: onClinic),
           ];
           if (wide) {
-            return Row(
-              children: [
-                for (var i = 0; i < cards.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 12),
-                  Expanded(child: cards[i]),
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < cards.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 12),
+                    Expanded(child: cards[i]),
+                  ],
                 ],
-              ],
+              ),
             );
           }
           return Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              for (final card in cards) ...[card, const SizedBox(height: 12)],
+              for (final card in cards) ...[card, const SizedBox(height: 10)],
             ],
           );
         }),
@@ -183,9 +187,9 @@ class _QuickCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return CardBox(
       onTap: onTap,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
             width: 40,
@@ -193,10 +197,20 @@ class _QuickCard extends StatelessWidget {
             decoration: BoxDecoration(color: Pal.creamDeep, borderRadius: BorderRadius.circular(12)),
             child: Icon(icon, size: 20, color: Pal.green),
           ),
-          const SizedBox(height: 12),
-          Text(title, style: Txt.h3),
-          const SizedBox(height: 3),
-          Text(body, style: Txt.tiny),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Txt.h3, maxLines: 1, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                Text(body, style: Txt.tiny, maxLines: 2, overflow: TextOverflow.ellipsis),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          const Icon(Icons.chevron_left_rounded, size: 18, color: Pal.muted),
         ],
       ),
     );
