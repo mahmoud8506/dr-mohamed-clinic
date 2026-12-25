@@ -1144,12 +1144,57 @@ class AppRepo extends ChangeNotifier {
   /// The patient is in the clinic. Keeps the booking in the day's list and
   /// still holds its slot, but the doctor can see at a glance who has arrived.
   Future<void> markArrived(Booking b) async {
+    final at = nowIso();
+    final late = _isLateArrival(b, at);
     await _db.update('bookings',
-        {'status': stArrived, 'arrived_at': nowIso(), 'updated_at': nowIso()},
+        {'status': stArrived, 'arrived_at': at, 'updated_at': nowIso()},
         where: 'id = ?', whereArgs: [b.id]);
+    if (late) {
+      // She missed her slot: she joins at the end of the queue, behind every
+      // woman who did come on time, whatever her booked hour was.
+      await _db.update('bookings', {'queue_pos': await _endOfQueuePos()},
+          where: 'id = ?', whereArgs: [b.id]);
+    }
     await _reloadBookings();
-    await _log(b, 'arrived');
+    await _log(b, 'arrived', detail: late ? 'وصلت متأخرة - آخر الدور' : '');
   }
+
+  /// Arrived more than ten minutes after her booked hour.
+  bool _isLateArrival(Booking b, String arrivedIso) {
+    if (b.time.isEmpty) return false;
+    final at = DateTime.tryParse(arrivedIso)?.toLocal();
+    if (at == null) return false;
+    return at.hour * 60 + at.minute > minutesOf(b.time) + 10;
+  }
+
+  /// The place after everyone already in the queue.
+  Future<int> _endOfQueuePos() async {
+    final today = dayKey(DateTime.now());
+    var highest = 0;
+    for (final x in bookings) {
+      if (x.day != today) continue;
+      if (x.status != stArrived && x.status != stInRoom) continue;
+      final p = x.queuePos ?? 0;
+      if (p > highest) highest = p;
+    }
+    // Nobody has an explicit place yet: pin the whole queue by arrival order
+    // first, so she cannot slip in front of a woman who came on time.
+    if (highest == 0) {
+      final arrived = bookings
+          .where((x) => x.day == today && x.status == stArrived && x.arrivedAt.isNotEmpty)
+          .toList()
+        ..sort((a, b) => a.arrivedAt.compareTo(b.arrivedAt));
+      for (var i = 0; i < arrived.length; i++) {
+        await _db.update('bookings', {'queue_pos': i + 1}, where: 'id = ?', whereArgs: [arrived[i].id]);
+      }
+      highest = arrived.length;
+    }
+    return highest + 1;
+  }
+
+  /// Whether she is in the queue now but came after her own hour.
+  bool arrivedLate(Booking b) =>
+      (b.status == stArrived || b.status == stInRoom) && b.arrivedAt.isNotEmpty && _isLateArrival(b, b.arrivedAt);
 
   /// She is in the examination room: the front of the queue until she is done.
   Future<void> markInRoom(Booking b) async {

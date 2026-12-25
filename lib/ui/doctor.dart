@@ -686,9 +686,10 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                             [
                               'وصلت ${clockOfIso(b.arrivedAt)}',
                               if (repo.waitingForHerTime(b)) 'ميعادها لسه ما جاء',
+                              if (repo.arrivedLate(b)) 'وصلت متأخرة - آخر الدور',
                               if (b.status == stArrived) _queuePlace(b),
                             ].join(' - '),
-                            style: repo.waitingForHerTime(b)
+                            style: repo.waitingForHerTime(b) || repo.arrivedLate(b)
                                 ? const TextStyle(
                                     fontFamily: 'Tajawal', fontSize: 11, color: Pal.amber, fontWeight: FontWeight.w700)
                                 : Txt.tiny,
