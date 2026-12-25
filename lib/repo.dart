@@ -1775,27 +1775,46 @@ class AppRepo extends ChangeNotifier {
   String onlineRole = 'doctor';
 
   Future<String?> staffLoginOnline({required String username, required String password}) async {
-    if (syncUrl.isEmpty) return 'offline';
+    if (syncUrl.isEmpty) return 'تعذر التحقق من السيرفر - المزامنة مش متظبطة.';
+    // The clinic's function takes its actions on /api/sync?action=...; there is
+    // no separate route for this one.
+    final base = Uri.parse(syncUrl);
+    final uri = base.replace(queryParameters: {
+      ...base.queryParameters,
+      'action': 'staff-login',
+    });
+    http.Response res;
     try {
-      final res = await http
+      res = await http
           .post(
-            Uri.parse(_endpoint('staff-login')),
+            uri,
             headers: {'content-type': 'application/json'},
             body: jsonEncode({'username': username.trim(), 'password': password}),
           )
           .timeout(const Duration(seconds: 15));
-      if (res.statusCode == 200) {
-        final ok = res.body.isEmpty ? <String, Object?>{} : (jsonDecode(res.body) as Map<String, Object?>);
-        onlineRole = (ok['role'] ?? 'doctor') == 'secretary' ? 'secretary' : 'doctor';
-        return null;
-      }
-      final body = res.body.isEmpty ? <String, Object?>{} : (jsonDecode(res.body) as Map<String, Object?>);
-      if (res.statusCode == 401) return 'كلمة المرور غير صحيحة';
-      if (res.statusCode == 403) return '${body['error'] ?? 'الحساب ده متوقف'}';
-      return 'تعذر التحقق من السيرفر (${res.statusCode})';
+    } on TimeoutException {
+      return 'offline';
+    } on http.ClientException {
+      return 'offline';
     } catch (_) {
       return 'offline';
     }
+
+    // Anything that is not the server's own answer - a 404, an HTML page, an
+    // empty body - is a failure, never a reason to trust a local hash.
+    Map<String, Object?> body;
+    try {
+      body = res.body.isEmpty ? <String, Object?>{} : (jsonDecode(res.body) as Map<String, Object?>);
+    } catch (_) {
+      return 'تعذر التحقق من السيرفر (${res.statusCode}).';
+    }
+    if (res.statusCode == 200 && body['ok'] == true) {
+      onlineRole = (body['role'] ?? 'doctor') == 'secretary' ? 'secretary' : 'doctor';
+      return null;
+    }
+    if (res.statusCode == 401) return 'كلمة المرور غير صحيحة';
+    if (res.statusCode == 403) return '${body['error'] ?? 'الحساب ده متوقف'}';
+    return 'تعذر التحقق من السيرفر (${res.statusCode}).';
   }
 
   Future<bool> loginDoctor(String pass, {String username = ''}) async {
@@ -1819,11 +1838,10 @@ class AppRepo extends ChangeNotifier {
         loginError = online;
         return false;
       }
-      final local = await _getSetting('doctor_pass');
-      if (local == null || local.isEmpty || local == Db.hashPass('1234')) {
-        loginError = 'محتاج نت للتحقق من كلمة المرور أول مرة على المتصفح.';
-        return false;
-      }
+      // No signal in a browser: say so. A local hash is never proof here - the
+      // browser's copy may be a default nobody set.
+      loginError = 'محتاج نت للتحقق من كلمة المرور. جرّب تاني لما النت يرجع.';
+      return false;
     }
 
     final stored = await _getSetting('doctor_pass');
