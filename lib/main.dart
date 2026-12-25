@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -14,7 +16,9 @@ import 'ui/visits.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   App.repo = AppRepo();
-  await App.repo.init();
+  // Start loading, but never hold the first frame on it: the shell shows a
+  // spinner (or the start-up error) while the database opens.
+  unawaited(App.repo.init());
   runApp(const ClinicApp());
 }
 
@@ -47,6 +51,27 @@ class RootPage extends StatelessWidget {
     return AnimatedBuilder(
       animation: App.repo,
       builder: (context, _) {
+        if (App.repo.initError != null) {
+          return Scaffold(
+            backgroundColor: Pal.cream,
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error_outline_rounded, size: 40, color: Pal.red),
+                    const SizedBox(height: 12),
+                    const Text('تعذر تشغيل التطبيق', style: Txt.h3, textAlign: TextAlign.center),
+                    const SizedBox(height: 6),
+                    Text('أغلق التطبيق وافتحه مرة أخرى. إذا تكرر الخطأ فأعد تثبيته.',
+                        style: Txt.small, textAlign: TextAlign.center),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
         if (!App.repo.ready) {
           return const Scaffold(
             backgroundColor: Pal.cream,

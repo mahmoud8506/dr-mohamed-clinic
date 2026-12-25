@@ -23,6 +23,9 @@ class AppRepo extends ChangeNotifier {
   Patient? patient;
   bool doctorIn = false;
   bool ready = false;
+
+  /// Set when start-up failed, so the shell can say so instead of spinning.
+  String? initError;
   bool doctorPassIsDefault = false;
 
   /// The phone a guest booked with, so "مواعيدي" works without an account.
@@ -31,6 +34,16 @@ class AppRepo extends ChangeNotifier {
   String get activePhone => patient?.phone ?? guestPhone;
 
   Future<void> init() async {
+    try {
+      await _init();
+    } catch (e, st) {
+      initError = e.toString();
+      debugPrint('start-up failed: $e\n$st');
+    }
+    notifyListeners();
+  }
+
+  Future<void> _init() async {
     _db = await Db.open();
     await _loadSettings();
     await _loadVisitTypes();
@@ -52,7 +65,6 @@ class AppRepo extends ChangeNotifier {
     doctorPassIsDefault = await _isDefaultDoctorPass();
     guestPhone = (await _getSetting('guest_phone')) ?? '';
     ready = true;
-    notifyListeners();
   }
 
   // ---------------------------------------------------------------- settings
@@ -280,6 +292,14 @@ class AppRepo extends ChangeNotifier {
   /// the same scheme as a fresh install. Runs in day, slot and creation order,
   /// and only once.
   Future<void> _repairBookingRefs() async {
+    try {
+      await _repairBookingRefsInner();
+    } catch (e) {
+      debugPrint('booking reference repair skipped: $e');
+    }
+  }
+
+  Future<void> _repairBookingRefsInner() async {
     if (await _getSetting('refs_v2') == '1') return;
     final sorted = [...bookings]..sort((a, b) {
         final d = a.day.compareTo(b.day);

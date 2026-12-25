@@ -29,6 +29,18 @@
       <div class="s">جارٍ التحميل...</div>
     </div>
   </div>
+  <script>
+    // The app paints under this overlay, so it has to come down on the first
+    // frame or the browser shows "جارٍ التحميل..." forever over a running app.
+    window.addEventListener('flutter-first-frame', function () {
+      var l = document.getElementById('loading');
+      if (l && l.parentNode) l.parentNode.removeChild(l);
+    });
+    window.addEventListener('error', function (e) {
+      var s = document.querySelector('#loading .s');
+      if (s) s.textContent = 'تعذر تشغيل التطبيق. أعد تحميل الصفحة.';
+    });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
