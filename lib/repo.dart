@@ -2142,15 +2142,19 @@ class AppRepo extends ChangeNotifier {
         rows = await _db.query(t, where: where, whereArgs: args);
       }
       if (rows.isEmpty) continue;
-      if (t == 'patients') {
+      // The rows a query hands back are not ours to edit - sqflite can give a
+      // read-only view, and touching it throws «Unsupported operation:
+      // read-only». Work on copies, always.
+      final clean = <Map<String, Object?>>[];
+      for (final r in rows) {
+        final copy = Map<String, Object?>.from(r);
         // Her age may have been entered on the web page. A device that has
         // never seen it leaves the column out instead of sending a null that
         // would wipe it.
-        for (final r in rows) {
-          if (r['age'] == null) r.remove('age');
-        }
+        if (t == 'patients' && copy['age'] == null) copy.remove('age');
+        clean.add(copy);
       }
-      out[t] = rows;
+      out[t] = clean;
     }
     // The pushed mark is advanced by the sender, batch by batch, so a failure
     // half way through never claims rows that did not leave.
