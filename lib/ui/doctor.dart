@@ -145,6 +145,7 @@ class _DoctorShellState extends State<DoctorShell> {
             child: Text('${arNum(pending)} طلب', style: const TextStyle(fontFamily: 'Cairo', fontSize: 12.5, color: Pal.amber, fontWeight: FontWeight.w700)),
           ),
         const SizedBox(width: 6),
+        const SyncButton(),
         const QuickSearchButton(),
         const SizedBox(width: 10),
       ],
@@ -174,6 +175,42 @@ class _DoctorShellState extends State<DoctorShell> {
               2 => const DoctorPatientsPage(),
               _ => const DoctorAdminPage(),
             },
+    );
+  }
+}
+
+/// The way to «مزامنة العيادة» from anywhere, for the doctor and the
+/// secretary alike. It carries a small amber dot while this device has no
+/// token, so it reads as something to do rather than a setting.
+class SyncButton extends StatelessWidget {
+  const SyncButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    return AnimatedBuilder(
+      animation: repo,
+      builder: (context, _) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          IconButton(
+            tooltip: 'مزامنة العيادة',
+            icon: Icon(repo.syncEnabled ? Icons.sync_rounded : Icons.sync_disabled_rounded,
+                color: repo.syncEnabled ? Pal.ink : Pal.amber),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SyncPage())),
+          ),
+          if (!repo.syncEnabled)
+            Positioned(
+              top: 8,
+              right: 8,
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(color: Pal.amber, shape: BoxShape.circle),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -1106,6 +1143,26 @@ class _DoctorAdminPageState extends State<DoctorAdminPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!repo.syncEnabled) ...[
+          CardBox(
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SyncPage())),
+            color: Pal.amberSoft,
+            border: false,
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                const Icon(Icons.sync_disabled_rounded, size: 20, color: Pal.amber),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text('الجهاز مش متفعّل للمزامنة - اضغط للتفعيل',
+                      style: TextStyle(fontFamily: 'Cairo', fontSize: 13.5, fontWeight: FontWeight.w700, color: Pal.amber)),
+                ),
+                const Icon(Icons.chevron_left_rounded, size: 18, color: Pal.amber),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         CardBox(
           color: Pal.green,
           border: false,
