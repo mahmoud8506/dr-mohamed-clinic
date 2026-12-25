@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -5,6 +6,7 @@ import 'backup_io.dart' if (dart.library.html) 'backup_web.dart' as backup;
 import 'ticket_image.dart';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 
 import 'db/db.dart';
@@ -149,6 +151,7 @@ class AppRepo extends ChangeNotifier {
     await _repairPatientLogins();
     await _repairBookingRefs();
     await _loadNotifications();
+    await loadSyncSettings();
     final phone = await _getSetting('patient_phone');
     if (phone != null && phone.isNotEmpty) {
       final rows = await _db.query('patients', where: 'phone = ? AND deleted = 0', whereArgs: [phone], limit: 1);
@@ -1769,6 +1772,190 @@ class AppRepo extends ChangeNotifier {
   /// Set the moment anyone signs out, so the app lands on the login screen
   /// and not on the patient home. Cleared by the next sign-in.
   bool signedOut = false;
+
+  // ------------------------------------------------------------------- sync
+  //
+  // The clinic's shared copy lives in Turso, behind a small Worker that holds
+  // the database token. This device keeps its own SQLite as the offline copy
+  // and pushes what changed, then takes what changed elsewhere. Nothing here
+  // runs when the phone has no network: the app keeps working on its own.
+
+  String syncUrl = '';
+  String syncKey = '';
+  String syncLastAt = '';
+  String syncPushedAt = '';
+  String syncError = '';
+  DateTime? syncDoneAt;
+  bool syncing = false;
+  Timer? _syncTimer;
+  Timer? _syncPeriodic;
+  bool _applyingRemote = false;
+
+  bool get syncEnabled => syncUrl.isNotEmpty && syncKey.isNotEmpty;
+
+  /// Every write ends in notifyListeners, so this is the one place that knows
+  /// something changed: the push is scheduled a couple of seconds later, off
+  /// the tap, never in front of it.
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    if (!_applyingRemote) _scheduleSync();
+  }
+
+  void _scheduleSync() {
+    if (!syncEnabled || !ready) return;
+    _syncTimer?.cancel();
+    _syncTimer = Timer(const Duration(seconds: 2), () => syncNow(silent: true));
+  }
+
+  Future<void> loadSyncSettings() async {
+    syncUrl = await _getSetting('sync_url') ?? '';
+    syncKey = await _getSetting('sync_key') ?? '';
+    syncLastAt = await _getSetting('sync_last_at') ?? '';
+    syncPushedAt = await _getSetting('sync_pushed_at') ?? '';
+    if (syncEnabled && _syncPeriodic == null) {
+      _syncPeriodic = Timer.periodic(const Duration(seconds: 60), (_) => syncNow(silent: true));
+    }
+  }
+
+  Future<void> saveSync({required String url, required String key}) async {
+    syncUrl = url.trim();
+    syncKey = key.trim();
+    syncError = '';
+    await _setSetting('sync_url', syncUrl);
+    await _setSetting('sync_key', syncKey);
+    if (syncEnabled) {
+      _syncPeriodic ??= Timer.periodic(const Duration(seconds: 60), (_) => syncNow(silent: true));
+      _scheduleSync();
+    } else {
+      _syncPeriodic?.cancel();
+      _syncPeriodic = null;
+    }
+    notifyListeners();
+  }
+
+  /// One round: send what changed here, take what changed elsewhere. Returns
+  /// null on success, or a line for the screen explaining what stopped it.
+  Future<String?> syncNow({bool silent = false}) async {
+    if (syncing) return null;
+    if (!syncEnabled) return 'المزامنة مش متظبطة';
+    syncing = true;
+    syncError = '';
+    if (!silent) notifyListeners();
+    try {
+      final outgoing = await _collectLocalChanges();
+      final res = await http
+          .post(
+            Uri.parse(syncUrl),
+            headers: {'content-type': 'application/json', 'x-sync-key': syncKey},
+            body: jsonEncode({'since': syncLastAt.isEmpty ? null : syncLastAt, 'rows': outgoing}),
+          )
+          .timeout(const Duration(seconds: 25));
+      if (res.statusCode == 401) {
+        syncError = 'مفتاح المزامنة غير صحيح';
+        return syncError;
+      }
+      if (res.statusCode != 200) {
+        syncError = 'السيرفر رد بـ ${res.statusCode}';
+        return syncError;
+      }
+      final data = jsonDecode(res.body) as Map<String, Object?>;
+      final rows = (data['rows'] as Map?) ?? const {};
+      await _applyRemote(rows);
+      syncLastAt = (data['now'] ?? '') as String;
+      await _setSetting('sync_last_at', syncLastAt);
+      syncDoneAt = DateTime.now();
+      syncError = '';
+      return null;
+    } catch (e) {
+      syncError = 'تعذر الاتصال بالسيرفر - الشغل محفوظ على الجهاز';
+      return syncError;
+    } finally {
+      syncing = false;
+      _applyingRemote = true;
+      notifyListeners();
+      _applyingRemote = false;
+    }
+  }
+
+  static const List<String> _syncedTables = ['patients', 'bookings', 'visit_types', 'notifications', 'booking_log', 'settings'];
+  static const List<String> _syncedSettings = ['clinic', 'schedule', 'staff'];
+
+  /// The rows this device changed since the last push. The first push after
+  /// setup sends everything, which is what seeds a new device.
+  Future<Map<String, List<Map<String, Object?>>>> _collectLocalChanges() async {
+    final out = <String, List<Map<String, Object?>>>{};
+    var newest = syncPushedAt;
+    for (final t in _syncedTables) {
+      final version = t == 'booking_log' ? 'at' : 'updated_at';
+      final where = syncPushedAt.isEmpty ? null : '$version > ?';
+      final args = syncPushedAt.isEmpty ? null : [syncPushedAt];
+      List<Map<String, Object?>> rows;
+      if (t == 'settings') {
+        final keys = _syncedSettings.map((_) => '?').join(', ');
+        rows = await _db.query('settings',
+            where: 'key IN ($keys)${where == null ? '' : ' AND $where'}',
+            whereArgs: [..._syncedSettings, ...(args ?? const [])]);
+      } else {
+        rows = await _db.query(t, where: where, whereArgs: args);
+      }
+      if (rows.isEmpty) continue;
+      out[t] = rows;
+      for (final r in rows) {
+        final v = (r[version] ?? '') as String;
+        if (v.compareTo(newest) > 0) newest = v;
+      }
+    }
+    if (newest.isNotEmpty && newest != syncPushedAt) {
+      syncPushedAt = newest;
+      await _setSetting('sync_pushed_at', syncPushedAt);
+    }
+    return out;
+  }
+
+  /// Rows from the shared copy land here. A row is only taken when it is newer
+  /// than the one on this device, so a slow answer cannot undo a fresh edit.
+  Future<void> _applyRemote(Map<Object?, Object?> rows) async {
+    var changed = false;
+    _applyingRemote = true;
+    try {
+      for (final entry in rows.entries) {
+        final table = entry.key as String;
+        if (!_syncedTables.contains(table)) continue;
+        final list = (entry.value as List?) ?? const [];
+        final version = table == 'booking_log' ? 'at' : 'updated_at';
+        final pk = table == 'settings' ? 'key' : 'id';
+        for (final raw in list) {
+          final row = Map<String, Object?>.from(raw as Map);
+          if (table == 'settings' && !_syncedSettings.contains(row['key'])) continue;
+          final id = row[pk];
+          if (id == null) continue;
+          final local = await _db.query(table, where: '$pk = ?', whereArgs: [id], limit: 1);
+          final incoming = (row[version] ?? '') as String;
+          if (local.isEmpty) {
+            await _db.insert(table, row, conflictAlgorithm: ConflictAlgorithm.replace);
+            changed = true;
+            continue;
+          }
+          final mine = (local.first[version] ?? '') as String;
+          if (incoming.compareTo(mine) > 0) {
+            await _db.update(table, row, where: '$pk = ?', whereArgs: [id]);
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        await _loadVisitTypes();
+        await _loadBookings();
+        await _loadFileNos();
+        await _loadLogins();
+        await _loadNotifications();
+        await _loadSettings();
+      }
+    } finally {
+      _applyingRemote = false;
+    }
+  }
 
   Future<void> logoutDoctor() async {
     // The screen leaves at once; the stored session is cleared in the same
