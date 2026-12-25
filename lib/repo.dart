@@ -37,6 +37,7 @@ class AppRepo extends ChangeNotifier {
     _db = await Db.open();
     await _loadSettings();
     await _loadVisitTypes();
+    await _repairSeededDefaults();
     await _loadBookings();
     await _loadNotifications();
     final phone = await _getSetting('patient_phone');
@@ -81,6 +82,32 @@ class AppRepo extends ChangeNotifier {
     if (s != null && s.isNotEmpty) {
       schedule = WorkingSchedule.fromJson(Map<String, Object?>.from(jsonDecode(s) as Map));
     }
+  }
+
+  /// One-time repair of values the first seed got wrong, so a phone that
+  /// already installed an earlier build ends up with the same text and the
+  /// same "no price set yet" state as a fresh install.
+  Future<void> _repairSeededDefaults() async {
+    if (await _getSetting('repair_v1') == '1') return;
+
+    if (clinic.title2.contains('تأكيد الإنجاب')) {
+      clinic.title2 = 'إستشاري تأخر الإنجاب و الحقن المجهري';
+      await _setSetting('clinic', jsonEncode(clinic.toJson()));
+    }
+
+    const seeded = {'vt-kashf': 300, 'vt-eada': 200, 'vt-haml': 250, 'vt-tabwid': 250};
+    var untouched = 0;
+    for (final e in seeded.entries) {
+      final match = visitTypes.where((v) => v.id == e.key).toList();
+      if (match.isNotEmpty && match.first.price == e.value) untouched++;
+    }
+    if (untouched == seeded.length) {
+      for (final id in seeded.keys) {
+        await _db.update('visit_types', {'price': null, 'updated_at': nowIso()}, where: 'id = ?', whereArgs: [id]);
+      }
+      await _loadVisitTypes();
+    }
+    await _setSetting('repair_v1', '1');
   }
 
   Future<void> saveClinic(ClinicInfo c) async {
