@@ -625,14 +625,39 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        InkWell(
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => PatientHistoryPage(name: b.patientName, phone: b.patientPhone),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: InkWell(
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => PatientHistoryPage(name: b.patientName, phone: b.patientPhone),
+                                  ),
+                                ),
+                                child: Text(b.patientName, style: Txt.h3, overflow: TextOverflow.ellipsis),
+                              ),
                             ),
-                          ),
-                          child: Text(b.patientName, style: Txt.h3),
+                            if (b.ref.isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Pal.cream,
+                                  borderRadius: BorderRadius.circular(7),
+                                  border: Border.all(color: Pal.line),
+                                ),
+                                child: Text(
+                                  b.ref,
+                                  style: const TextStyle(
+                                      fontFamily: 'Tajawal',
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: Pal.ink),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                         Text('${b.visitTypeName} - ${prettyPhone(b.patientPhone)}', style: Txt.tiny),
                         if (b.arrivedAt.isNotEmpty)
