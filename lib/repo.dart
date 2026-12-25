@@ -645,7 +645,7 @@ class AppRepo extends ChangeNotifier {
         .length;
     final income = bookings
         .where((b) => b.day == today && (b.status == stAccepted || b.status == stCompleted))
-        .fold<int>(0, (sum, b) => sum + b.price);
+        .fold<int>(0, (sum, b) => sum + (b.price ?? 0));
     return {'today': todays, 'pending': pending, 'week': week, 'income': income};
   }
 

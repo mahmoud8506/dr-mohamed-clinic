@@ -257,7 +257,7 @@ class _RequestCard extends StatelessWidget {
                   style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, color: Pal.ink),
                 ),
                 const Spacer(),
-                Text('${arNum(b.price)} ج.م', style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13, color: Pal.muted)),
+                Text(priceLabel(b.price), style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13, color: Pal.muted)),
               ],
             ),
           ),
@@ -440,7 +440,9 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
   Widget build(BuildContext context) {
     final repo = App.repo;
     final list = repo.bookingsOn(_day);
-    final income = list.where((b) => b.status == stAccepted || b.status == stCompleted).fold<int>(0, (s, b) => s + b.price);
+    final counted = list.where((b) => b.status == stAccepted || b.status == stCompleted).toList();
+    final income = counted.fold<int>(0, (s, b) => s + (b.price ?? 0));
+    final noPrice = counted.where((b) => b.price == null).length;
     final closed = !repo.schedule.isOpenOn(parseDay(_day));
 
     return Column(
@@ -477,8 +479,10 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                   children: [
                     Text('المتوقع', style: Txt.tiny),
                     const SizedBox(height: 4),
-                    Text('${arNum(income)} ج.م',
+                    Text(noPrice == counted.length && counted.isNotEmpty ? 'لم تُحدَّد' : '${arNum(income)} ج.م',
                         style: const TextStyle(fontFamily: 'Tajawal', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
+                    if (noPrice > 0 && noPrice < counted.length)
+                      Text('+ ${arNum(noPrice)} بدون سعر', style: Txt.tiny),
                   ],
                 ),
               ),
@@ -732,7 +736,7 @@ class VisitTypesAdminPage extends StatelessWidget {
                       children: [
                         Text(t.name, style: Txt.h3),
                         const SizedBox(height: 2),
-                        Text('${arNum(t.durationMin)} دقيقة - ${arNum(t.price)} ج.م', style: Txt.small),
+                        Text('${arNum(t.durationMin)} دقيقة - ${priceLabel(t.price)}', style: Txt.small),
                       ],
                     ),
                   ),
@@ -771,7 +775,7 @@ class VisitTypesAdminPage extends StatelessWidget {
     final repo = App.repo;
     final name = TextEditingController(text: existing?.name ?? '');
     final dur = TextEditingController(text: '${existing?.durationMin ?? 20}');
-    final price = TextEditingController(text: '${existing?.price ?? 200}');
+    final price = TextEditingController(text: existing?.price?.toString() ?? '');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -789,8 +793,8 @@ class VisitTypesAdminPage extends StatelessWidget {
               const FieldLabel('المدة بالدقائق'),
               AppInput(controller: dur, hint: '20', keyboard: TextInputType.number),
               const SizedBox(height: 12),
-              const FieldLabel('السعر بالجنيه'),
-              AppInput(controller: price, hint: '300', keyboard: TextInputType.number),
+              const FieldLabel('السعر بالجنيه (اتركه فارغاً إن لم تحدد)'),
+              AppInput(controller: price, hint: 'اتركه فارغاً', keyboard: TextInputType.number),
             ],
           ),
         ),
@@ -805,7 +809,7 @@ class VisitTypesAdminPage extends StatelessWidget {
       id: existing?.id ?? newId('vt'),
       name: name.text.trim().isEmpty ? 'زيارة' : name.text.trim(),
       durationMin: int.tryParse(dur.text.trim()) ?? 20,
-      price: int.tryParse(price.text.trim()) ?? 0,
+      price: int.tryParse(price.text.trim()),
       sort: existing?.sort ?? repo.visitTypes.length + 1,
       active: true,
     );

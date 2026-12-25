@@ -51,10 +51,10 @@ class Db {
   static Future<void> _seed(Database db) async {
     final now = nowIso();
     final types = <List<Object?>>[
-      ['vt-kashf', 'كشف', 20, 300, 1],
-      ['vt-eada', 'إعادة', 15, 200, 2],
-      ['vt-haml', 'متابعة حمل', 20, 250, 3],
-      ['vt-tabwid', 'متابعة تبويض', 20, 250, 4],
+      ['vt-kashf', 'كشف', 20, null, 1],
+      ['vt-eada', 'إعادة', 15, null, 2],
+      ['vt-haml', 'متابعة حمل', 20, null, 3],
+      ['vt-tabwid', 'متابعة تبويض', 20, null, 4],
     ];
     for (final t in types) {
       await db.insert('visit_types', {

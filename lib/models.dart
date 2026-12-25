@@ -74,7 +74,7 @@ class VisitType {
     required this.id,
     required this.name,
     required this.durationMin,
-    required this.price,
+    this.price,
     this.sort = 0,
     this.active = true,
   });
@@ -82,7 +82,7 @@ class VisitType {
   final String id;
   String name;
   int durationMin;
-  int price;
+  int? price;
   int sort;
   bool active;
 
@@ -101,7 +101,7 @@ class VisitType {
         id: r['id'] as String,
         name: (r['name'] ?? '') as String,
         durationMin: (r['duration_min'] as int?) ?? 20,
-        price: (r['price'] as int?) ?? 0,
+        price: r['price'] as int?,
         sort: (r['sort'] as int?) ?? 0,
         active: ((r['active'] as int?) ?? 1) == 1,
       );
@@ -119,7 +119,7 @@ class Booking {
     required this.day,
     required this.time,
     required this.durationMin,
-    required this.price,
+    this.price,
     required this.status,
     this.note = '',
     this.doctorNote = '',
@@ -139,7 +139,7 @@ class Booking {
   String day;
   String time;
   int durationMin;
-  int price;
+  int? price;
   String status;
   String note;
   String doctorNote;
@@ -185,7 +185,7 @@ class Booking {
         day: (r['day'] ?? '') as String,
         time: (r['time'] ?? '') as String,
         durationMin: (r['duration_min'] as int?) ?? 20,
-        price: (r['price'] as int?) ?? 0,
+        price: r['price'] as int?,
         status: (r['status'] ?? stPending) as String,
         note: (r['note'] ?? '') as String,
         doctorNote: (r['doctor_note'] ?? '') as String,
@@ -317,7 +317,7 @@ class ClinicInfo {
     this.name = 'عيادة د محمد عبدالحافظ',
     this.doctor = 'ا.د/ محمد سيد عبد الحافظ',
     this.title1 = 'أستاذ التوليد و أمراض النساء',
-    this.title2 = 'إستشاري تأكيد الإنجاب و الحقن المجهري',
+    this.title2 = 'إستشاري تأخر الإنجاب و الحقن المجهري',
     this.address =
         'المنصورة - ٢٦ شارع الدكتور محمود سامي (شارع المعهد الصحي) - تقاطع شارع المعمل من شارع جيهان - أمام بوابة مستشفى الطوارئ - برج العاصمة - الدور الثالث علوي',
     this.mapUrl = 'https://maps.app.goo.gl/SCf6ePZ7z1fMhNz69',
@@ -355,7 +355,7 @@ class ClinicInfo {
         name: (j['name'] ?? 'عيادة د محمد عبدالحافظ') as String,
         doctor: (j['doctor'] ?? 'ا.د/ محمد سيد عبد الحافظ') as String,
         title1: (j['title1'] ?? 'أستاذ التوليد و أمراض النساء') as String,
-        title2: (j['title2'] ?? 'إستشاري تأكيد الإنجاب و الحقن المجهري') as String,
+        title2: (j['title2'] ?? 'إستشاري تأخر الإنجاب و الحقن المجهري') as String,
         address: (j['address'] ?? '') as String,
         mapUrl: (j['map_url'] ?? '') as String,
         phone1: (j['phone1'] ?? '') as String,
@@ -385,3 +385,6 @@ String prettyPhone(String p) {
   if (p.startsWith('20') && p.length == 12) return '0${p.substring(2)}';
   return p;
 }
+
+/// A price the doctor has not set yet must read as unset, never as a number.
+String priceLabel(int? p) => p == null ? 'لم يُحدَّد' : '${arNum(p)} ج.م';
