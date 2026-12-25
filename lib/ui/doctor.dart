@@ -857,12 +857,15 @@ class _HoursAdminPageState extends State<HoursAdminPage> {
   }
 
   Future<void> _pickTime(int weekday, bool isOpen) async {
-    final h = _s.days[weekday]!;
+    final h = _s.days[weekday];
+    if (h == null) return;
     final current = isOpen ? h.open : h.close;
     final parts = current.split(':');
+    final hh = int.tryParse(parts.isNotEmpty ? parts[0] : '') ?? 9;
+    final mm = int.tryParse(parts.length > 1 ? parts[1] : '') ?? 0;
     final picked = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
+      initialTime: TimeOfDay(hour: hh, minute: mm),
       builder: (ctx, child) => MediaQuery(
         data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
         child: child!,

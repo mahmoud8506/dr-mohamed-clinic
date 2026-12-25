@@ -35,7 +35,14 @@ String dayKey(DateTime d) =>
 
 DateTime parseDay(String key) {
   final p = key.split('-');
-  return DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2]));
+  if (p.length != 3) return DateTime(2000, 1, 1);
+  final y = int.tryParse(p[0]);
+  final m = int.tryParse(p[1]);
+  final d = int.tryParse(p[2]);
+  if (y == null || m == null || d == null || m < 1 || m > 12 || d < 1 || d > 31) {
+    return DateTime(2000, 1, 1);
+  }
+  return DateTime(y, m, d);
 }
 
 String dayLabel(DateTime d) => '${weekdayAr[d.weekday]} ${arNum(d.day)} ${monthAr[d.month - 1]}';
@@ -44,7 +51,11 @@ String dayShort(DateTime d) => '${weekdayAr[d.weekday]} ${arNum(d.day)} ${monthA
 
 int minutesOf(String hhmm) {
   final p = hhmm.split(':');
-  return int.parse(p[0]) * 60 + int.parse(p[1]);
+  if (p.length < 2) return 0;
+  final h = int.tryParse(p[0]);
+  final m = int.tryParse(p[1]);
+  if (h == null || m == null) return 0;
+  return h * 60 + m;
 }
 
 String hhmm(int minutes) {
