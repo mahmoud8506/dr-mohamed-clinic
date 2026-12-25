@@ -2016,29 +2016,50 @@ class AppRepo extends ChangeNotifier {
         }
       }
 
-      // ---- pull, from the last answer or from what this device already has
+      // ---- pull, in pages: from the last answer, or from what this device
+      // already holds. A fresh device walks the whole database page by page
+      // instead of asking for it in one reply.
       final since = syncLastAt.isNotEmpty ? syncLastAt : await _localNewest();
-      final res = await http
-          .post(
-            Uri.parse(syncUrl),
-            headers: _authHeaders(),
-            body: jsonEncode({'since': since.isEmpty ? null : since, 'rows': <String, Object?>{}}),
-          )
-          .timeout(_httpTimeout);
-      final err = await _statusError(res);
-      if (err != null) return err;
+      String? cursor;
+      var mark = '';
+      var pages = 0;
+      while (true) {
+        final body = <String, Object?>{
+          'since': since.isEmpty ? null : since,
+          'rows': <String, Object?>{},
+          'limit': 100,
+        };
+        if (cursor != null && cursor.isNotEmpty) body['cursor'] = cursor;
+        final res = await http
+            .post(Uri.parse(syncUrl), headers: _authHeaders(), body: jsonEncode(body))
+            .timeout(_httpTimeout);
+        final err = await _statusError(res);
+        if (err != null) return err;
 
-      Map<String, Object?> data;
-      try {
-        data = jsonDecode(res.body) as Map<String, Object?>;
-      } catch (_) {
-        syncError = 'رد السيرفر مش مفهوم - جرّب تاني بعد شوية';
-        return syncError;
+        Map<String, Object?> data;
+        try {
+          data = jsonDecode(res.body) as Map<String, Object?>;
+        } catch (_) {
+          syncError = 'رد السيرفر مش مفهوم - جرّب تاني بعد شوية';
+          return syncError;
+        }
+        // The server keeps `now` the same across the pages of one walk, so the
+        // first page's value is the mark for all of them.
+        if (mark.isEmpty) mark = (data['now'] ?? '') as String;
+        final rows = (data['rows'] as Map?) ?? const {};
+        await _applyRemote(rows);
+
+        final next = (data['next'] ?? '') as String;
+        pages++;
+        // Stop on the last page, on a repeated cursor, or after a sane cap so
+        // a misbehaving answer cannot spin forever.
+        if (next.isEmpty || next == cursor || pages >= 200) break;
+        cursor = next;
       }
-      final rows = (data['rows'] as Map?) ?? const {};
-      await _applyRemote(rows);
-      syncLastAt = (data['now'] ?? '') as String;
-      await _setSetting('sync_last_at', syncLastAt);
+      if (mark.isNotEmpty) {
+        syncLastAt = mark;
+        await _setSetting('sync_last_at', syncLastAt);
+      }
       syncDoneAt = DateTime.now();
       syncError = '';
       return null;
