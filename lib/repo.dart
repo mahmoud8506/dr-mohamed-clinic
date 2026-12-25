@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -120,8 +121,17 @@ class AppRepo extends ChangeNotifier {
   /// who has a login and whether the password is still the default one.
   Map<String, Map<String, String>> _logins = {};
 
-  /// The password every patient starts with, until she changes it.
+  /// The old shared default. It is only recognised so an account created by an
+  /// earlier build still works; nothing new is ever given it.
   static const String defaultPatientPass = '1234';
+
+  /// A fresh six-digit password for one patient. Random, so two patients never
+  /// share one, and short enough for the secretary to read out or type.
+  static String newPatientPass() {
+    final r = Random.secure();
+    final n = 100000 + r.nextInt(900000);
+    return '$n';
+  }
 
   /// The same value for the screens, which hold the repository instance.
   String get defaultPass => defaultPatientPass;
@@ -262,7 +272,7 @@ class AppRepo extends ChangeNotifier {
       // A record that only holds the hash of the default password: the
       // password is known, so keep it in the readable form.
       if (hash == Db.hashPass(defaultPatientPass)) {
-        await _db.update('patients', {'pass_text': defaultPatientPass, 'pass_hash': '', 'updated_at': nowIso()},
+        await _db.update('patients', {'pass_text': newPatientPass(), 'pass_hash': '', 'updated_at': nowIso()},
             where: 'id = ?', whereArgs: [r['id']]);
         continue;
       }
@@ -275,7 +285,7 @@ class AppRepo extends ChangeNotifier {
       final user = ((r['username'] ?? '') as String).isEmpty ? phone : (r['username'] as String);
       await _db.update(
         'patients',
-        {'username': user, 'pass_text': defaultPatientPass, 'pass_hash': '', 'updated_at': nowIso()},
+        {'username': user, 'pass_text': newPatientPass(), 'pass_hash': '', 'updated_at': nowIso()},
         where: 'id = ?',
         whereArgs: [r['id']],
       );
@@ -449,23 +459,28 @@ class AppRepo extends ChangeNotifier {
   /// The clinic confirming her booking opens her login: her mobile as the
   /// username, and 1234 until she changes it. A login she already has - her
   /// own password from registering - is left alone.
-  Future<void> ensurePatientLogin(String phone) async {
+  /// Opens her login with a fresh random password, and returns that password
+  /// so the clinic can show it once and send it with the confirmation. A login
+  /// she already has is left alone and null comes back.
+  Future<String?> ensurePatientLogin(String phone) async {
     final p = normalizePhone(phone);
-    if (p.isEmpty) return;
+    if (p.isEmpty) return null;
     final rows = await _db.query('patients', where: 'phone = ? AND deleted = 0', whereArgs: [p], limit: 1);
-    if (rows.isEmpty) return;
+    if (rows.isEmpty) return null;
     final stored = (rows.first['pass_hash'] ?? '') as String;
     final readable = (rows.first['pass_text'] ?? '') as String;
-    if (stored.isNotEmpty || readable.isNotEmpty) return;
+    if (stored.isNotEmpty || readable.isNotEmpty) return null;
     final user = ((rows.first['username'] ?? '') as String).isEmpty ? p : (rows.first['username'] as String);
+    final pass = newPatientPass();
     await _db.update(
       'patients',
-      {'username': user, 'pass_text': defaultPatientPass, 'pass_hash': '', 'updated_at': nowIso()},
+      {'username': user, 'pass_text': pass, 'pass_hash': '', 'updated_at': nowIso()},
       where: 'id = ?',
       whereArgs: [rows.first['id']],
     );
     await _loadLogins();
     notifyListeners();
+    return pass;
   }
 
   /// The doctor setting her username and password. The password is kept in a
@@ -1160,7 +1175,9 @@ class AppRepo extends ChangeNotifier {
 
   /// Doctor accepts: the slot is locked, the patient is notified, and any
   /// other request that overlapped the same slot is declined automatically.
-  Future<void> acceptBooking(Booking b) async {
+  /// Returns the password created for her at this moment, or null when she
+  /// already had a login.
+  Future<String?> acceptBooking(Booking b) async {
     final start = minutesOf(b.time);
     final end = start + b.durationMin;
     final clashes = bookings
@@ -1183,7 +1200,7 @@ class AppRepo extends ChangeNotifier {
     // record is created now, and her login opens with it - her mobile as the
     // username, 1234 until she changes it.
     await ensurePatientRecord(name: b.patientName, phone: b.patientPhone);
-    await ensurePatientLogin(b.patientPhone);
+    final newPass = await ensurePatientLogin(b.patientPhone);
     await _addNotification(
       audience: 'patient',
       phone: b.patientPhone,
@@ -1220,6 +1237,7 @@ class AppRepo extends ChangeNotifier {
       );
     }
     await _reloadBookings();
+    return newPass;
   }
 
   Future<void> declineBooking(Booking b, {String reason = ''}) async {
