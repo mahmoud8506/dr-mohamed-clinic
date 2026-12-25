@@ -254,9 +254,16 @@ class AppRepo extends ChangeNotifier {
     final rows = await _db.query('patients', where: 'deleted = 0');
     for (final r in rows) {
       final hash = ((r['pass_hash'] ?? '') as String);
-      if (hash.isNotEmpty) continue;
       final phone = (r['phone'] ?? '') as String;
       if (phone.isEmpty) continue;
+      // A record that only holds the hash of the default password: the
+      // password is known, so keep it in the readable form.
+      if (hash == Db.hashPass(defaultPatientPass)) {
+        await _db.update('patients', {'pass_text': defaultPatientPass, 'pass_hash': '', 'updated_at': nowIso()},
+            where: 'id = ?', whereArgs: [r['id']]);
+        continue;
+      }
+      if (hash.isNotEmpty) continue;
       final seen = await _db.query('bookings',
           where: 'patient_phone = ? AND deleted = 0 AND status IN (?, ?, ?, ?)',
           whereArgs: [phone, ...confirmed],
@@ -265,7 +272,7 @@ class AppRepo extends ChangeNotifier {
       final user = ((r['username'] ?? '') as String).isEmpty ? phone : (r['username'] as String);
       await _db.update(
         'patients',
-        {'username': user, 'pass_hash': Db.hashPass(defaultPatientPass), 'updated_at': nowIso()},
+        {'username': user, 'pass_text': defaultPatientPass, 'pass_hash': '', 'updated_at': nowIso()},
         where: 'id = ?',
         whereArgs: [r['id']],
       );
@@ -379,7 +386,8 @@ class AppRepo extends ChangeNotifier {
       if (phone.isEmpty) continue;
       map[phone] = {
         'username': (r['username'] ?? '') as String,
-        'pass': (r['pass_hash'] ?? '') as String,
+        'text': (r['pass_text'] ?? '') as String,
+        'hash': (r['pass_hash'] ?? '') as String,
       };
     }
     _logins = map;
@@ -395,21 +403,45 @@ class AppRepo extends ChangeNotifier {
   /// True when the clinic has opened a login for her. That happens when it
   /// confirms her booking, or when she registers herself.
   bool hasLogin(String phone) {
-    final h = _logins[normalizePhone(phone)]?['pass'] ?? '';
-    return h.isNotEmpty;
+    final r = _logins[normalizePhone(phone)];
+    return r != null && ((r['text'] ?? '').isNotEmpty || (r['hash'] ?? '').isNotEmpty);
+  }
+
+  /// Her password, readable, so the clinic can show it and send it to her.
+  /// Null only for a password set before passwords were readable - the
+  /// clinic then sets a new one.
+  String? passwordFor(String phone) {
+    final t = _logins[normalizePhone(phone)]?['text'] ?? '';
+    return t.isEmpty ? null : t;
   }
 
   /// True while she still uses the password the clinic gave her - the case
   /// for a woman whose booking was confirmed without her registering. A
   /// woman who registered herself set her own password, so this is false.
   bool hasDefaultPass(String phone) {
-    final h = _logins[normalizePhone(phone)]?['pass'] ?? '';
-    return h.isNotEmpty && h == Db.hashPass(defaultPatientPass);
+    final r = _logins[normalizePhone(phone)];
+    if (r == null) return false;
+    final text = r['text'] ?? '';
+    if (text.isNotEmpty) return text == defaultPatientPass;
+    final hash = r['hash'] ?? '';
+    return hash.isNotEmpty && hash == Db.hashPass(defaultPatientPass);
   }
 
-  /// True when she has a password of her own, from registering or from the
-  /// doctor setting one. Her own password is never known to the app.
+  /// True when her password is one she chose or the clinic set, and it is not
+  /// the default. The clinic can still read it.
   bool hasOwnPass(String phone) => hasLogin(phone) && !hasDefaultPass(phone);
+
+  /// Does what she typed match the stored password? Newer records keep it
+  /// readable; an older record still holds a one-way hash, and that is
+  /// compared the old way so she is not locked out.
+  bool _passMatches(String phone, String typed) {
+    final r = _logins[normalizePhone(phone)];
+    if (r == null) return false;
+    final text = r['text'] ?? '';
+    if (text.isNotEmpty) return text == typed.trim();
+    final hash = r['hash'] ?? '';
+    return hash.isNotEmpty && hash == Db.hashPass(typed.trim());
+  }
 
   /// The clinic confirming her booking opens her login: her mobile as the
   /// username, and 1234 until she changes it. A login she already has - her
@@ -420,11 +452,12 @@ class AppRepo extends ChangeNotifier {
     final rows = await _db.query('patients', where: 'phone = ? AND deleted = 0', whereArgs: [p], limit: 1);
     if (rows.isEmpty) return;
     final stored = (rows.first['pass_hash'] ?? '') as String;
-    if (stored.isNotEmpty) return;
+    final readable = (rows.first['pass_text'] ?? '') as String;
+    if (stored.isNotEmpty || readable.isNotEmpty) return;
     final user = ((rows.first['username'] ?? '') as String).isEmpty ? p : (rows.first['username'] as String);
     await _db.update(
       'patients',
-      {'username': user, 'pass_hash': Db.hashPass(defaultPatientPass), 'updated_at': nowIso()},
+      {'username': user, 'pass_text': defaultPatientPass, 'pass_hash': '', 'updated_at': nowIso()},
       where: 'id = ?',
       whereArgs: [rows.first['id']],
     );
@@ -432,38 +465,41 @@ class AppRepo extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The doctor setting her username and password. The password is stored
-  /// hashed and never read back.
+  /// The doctor setting her username and password. The password is kept in a
+  /// form the clinic can read back and send to her - a deliberate trade he
+  /// made so he can always tell her what it is.
   Future<void> setPatientLogin(String phone, {String? username, String? password}) async {
     final p = normalizePhone(phone);
     if (p.isEmpty) return;
     await ensurePatientRecord(name: '', phone: p);
     final map = <String, Object?>{'updated_at': nowIso()};
     if (username != null) map['username'] = username.trim();
-    if (password != null && password.isNotEmpty) map['pass_hash'] = Db.hashPass(password);
+    if (password != null && password.isNotEmpty) {
+      map['pass_text'] = password;
+      map['pass_hash'] = '';
+    }
     await _db.update('patients', map, where: 'phone = ? AND deleted = 0', whereArgs: [p]);
     await _loadLogins();
     notifyListeners();
   }
 
-  /// The message the clinic sends her with her login. A woman who set her
-  /// own password never has it written down here - the clinic does not know it.
+  /// The message the clinic sends her with her login. The password goes in
+  /// the message whether the clinic gave it or she chose it herself.
   String credentialsMessage(String phone, ClinicInfo c) {
     final p = normalizePhone(phone);
     final user = usernameFor(p);
-    if (hasDefaultPass(p)) {
+    final pass = passwordFor(p);
+    if (pass == null) {
       return 'أهلاً بك في ${c.name}\n\n'
-          'بيانات الدخول لتطبيق العيادة:\n'
-          'اسم المستخدم: $user\n'
-          'كلمة المرور: $defaultPatientPass\n\n'
-          'برجاء تغيير كلمة المرور بعد أول دخول من صفحة «حسابي».\n'
+          'اسم المستخدم: $user\n\n'
+          'كلمة المرور غير معروفة للعيادة. برجاء تعيين كلمة مرور جديدة من صفحة المريضة قبل إرسال البيانات.\n'
           '${c.phone1}';
     }
     return 'أهلاً بك في ${c.name}\n\n'
         'بيانات الدخول لتطبيق العيادة:\n'
         'اسم المستخدم: $user\n'
-        'كلمة المرور: هي كلمة المرور التي اخترتها عند إنشاء حسابك.\n\n'
-        'لو نسيتِها اطلبي من العيادة تعيين كلمة مرور جديدة.\n'
+        'كلمة المرور: $pass\n\n'
+        'برجاء تغيير كلمة المرور بعد أول دخول من صفحة «حسابي».\n'
         '${c.phone1}';
   }
 
@@ -474,12 +510,13 @@ class AppRepo extends ChangeNotifier {
     if (next.trim().length < 4) return 'كلمة السر الجديدة ٤ أحرف على الأقل';
     final rows = await _db.query('patients', where: 'phone = ? AND deleted = 0', whereArgs: [p], limit: 1);
     if (rows.isEmpty) return 'لا يوجد حساب بهذا الرقم';
-    final stored = (rows.first['pass_hash'] ?? '') as String;
-    if (stored != Db.hashPass(defaultPatientPass) && stored != Db.hashPass(current.trim())) {
-      return 'كلمة السر الحالية غير صحيحة';
-    }
+    final storedText = (rows.first['pass_text'] ?? '') as String;
+    final storedHash = (rows.first['pass_hash'] ?? '') as String;
+    final isDefault = storedText == defaultPatientPass ||
+        (storedText.isEmpty && storedHash == Db.hashPass(defaultPatientPass));
+    if (!isDefault && !_passMatches(p, current)) return 'كلمة السر الحالية غير صحيحة';
     if (next.trim() == defaultPatientPass) return 'اختر كلمة سر غير 1234';
-    await _db.update('patients', {'pass_hash': Db.hashPass(next.trim()), 'updated_at': nowIso()},
+    await _db.update('patients', {'pass_text': next.trim(), 'pass_hash': '', 'updated_at': nowIso()},
         where: 'id = ?', whereArgs: [rows.first['id']]);
     await _loadLogins();
     notifyListeners();
@@ -1616,14 +1653,18 @@ class AppRepo extends ChangeNotifier {
       // A record the clinic created from a booking carries only the default
       // password: this is the same woman signing up now, so her file takes
       // her own password and the default stops applying to her.
-      final stored = ((exists.first['pass_hash'] ?? '') as String);
-      final stillDefault = stored.isEmpty || stored == Db.hashPass(defaultPatientPass);
+      final storedText = ((exists.first['pass_text'] ?? '') as String);
+      final storedHash = ((exists.first['pass_hash'] ?? '') as String);
+      final stillDefault = (storedText.isEmpty && storedHash.isEmpty) ||
+          storedText == defaultPatientPass ||
+          storedHash == Db.hashPass(defaultPatientPass);
       if (!stillDefault) return 'الرقم مسجل بالفعل. جرب تسجيل الدخول';
       id = exists.first['id'] as String;
       await _db.update('patients', {
         'name': name.trim(),
         'username': ((exists.first['username'] ?? '') as String).isEmpty ? p : (exists.first['username'] as String),
-        'pass_hash': Db.hashPass(pass),
+        'pass_text': pass,
+        'pass_hash': '',
         'updated_at': nowIso(),
       }, where: 'id = ?', whereArgs: [id]);
     } else {
@@ -1633,7 +1674,8 @@ class AppRepo extends ChangeNotifier {
         'name': name.trim(),
         'phone': p,
         'username': p,
-        'pass_hash': Db.hashPass(pass),
+        'pass_text': pass,
+        'pass_hash': '',
         'file_no': await _nextFileNo(),
         'created_at': nowIso(),
         'updated_at': nowIso(),
@@ -1652,9 +1694,13 @@ class AppRepo extends ChangeNotifier {
     final p = normalizePhone(phone);
     final rows = await _db.query('patients', where: 'phone = ? AND deleted = 0', whereArgs: [p], limit: 1);
     if (rows.isEmpty) return 'لا يوجد حساب بهذا الرقم';
-    final stored = (rows.first['pass_hash'] ?? '') as String;
-    if (stored.isEmpty) return 'لسه مفيش حساب مفعّل بالرقم ده. يتفعّل بعد تأكيد الحجز، أو أنشئي حساباً جديداً.';
-    if (stored != Db.hashPass(pass)) return 'كلمة السر غير صحيحة';
+    final storedText = (rows.first['pass_text'] ?? '') as String;
+    final storedHash = (rows.first['pass_hash'] ?? '') as String;
+    if (storedText.isEmpty && storedHash.isEmpty) {
+      return 'لسه مفيش حساب مفعّل بالرقم ده. يتفعّل بعد تأكيد الحجز، أو أنشئي حساباً جديداً.';
+    }
+    final okPass = storedText.isNotEmpty ? storedText == pass.trim() : storedHash == Db.hashPass(pass.trim());
+    if (!okPass) return 'كلمة السر غير صحيحة';
     patient = Patient(id: rows.first['id'] as String, name: (rows.first['name'] ?? '') as String, phone: p);
     await _setSetting('patient_phone', p);
     notifyListeners();
@@ -1812,14 +1858,16 @@ class AppRepo extends ChangeNotifier {
     // The confirmation is also the moment she learns how to get into the app.
     // A woman who set her own password is told to use it; her password is
     // never written into a message, because the clinic does not know it.
+    final pass = passwordFor(p);
     final login = !hasLogin(p)
         ? ''
-        : hasDefaultPass(p)
-            ? 'بيانات الدخول لتطبيق العيادة:\n'
+        : pass == null
+            ? 'اسم المستخدم لتطبيق العيادة: ${usernameFor(p)}\n'
+                'كلمة المرور غير معروفة للعيادة - اطلبي تعيين كلمة مرور جديدة.\n\n'
+            : 'بيانات الدخول لتطبيق العيادة:\n'
                 'اسم المستخدم: ${usernameFor(p)}\n'
-                'كلمة المرور: $defaultPatientPass\n'
-                'برجاء تغيير كلمة المرور بعد أول دخول من صفحة «حسابي».\n\n'
-            : 'ادخلي التطبيق باسم المستخدم ${usernameFor(p)} وكلمة المرور اللي عملتيها.\n\n';
+                'كلمة المرور: $pass\n'
+                '${pass == defaultPatientPass ? 'برجاء تغيير كلمة المرور بعد أول دخول من صفحة «حسابي».\n' : ''}\n';
     return 'مرحباً ${b.patientName}،\n'
         'تم تأكيد موعدك في ${c.name}\n\n'
         'اليوم: $date\n'

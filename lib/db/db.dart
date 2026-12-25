@@ -15,7 +15,7 @@ import '../models.dart';
 class Db {
   static Database? _db;
   static const dbName = 'clinic.db';
-  static const schemaVersion = 5;
+  static const schemaVersion = 6;
   static const salt = 'abdelhafez-clinic-v1';
 
   static String hashPass(String pass) => sha256.convert(utf8.encode('$salt|$pass')).toString();
@@ -42,7 +42,8 @@ class Db {
 
   /// v2 adds what the doctor's visit sheet needs: financial additions on a
   /// visit, the moment a patient was marked as arrived, and a login username
-  /// on a patient record. v3 gives every patient a file number.
+  /// on a patient record. v3 gives every patient a file number. v6 stores a
+  /// patient's password in a form the clinic can read back and send to her.
   static Future<void> _upgrade(Database db, int from, int to) async {
     if (from < 2) {
       await db.execute('ALTER TABLE bookings ADD COLUMN additions INTEGER DEFAULT 0');
@@ -59,6 +60,9 @@ class Db {
     }
     if (from < 5) {
       await db.execute('ALTER TABLE bookings ADD COLUMN queue_pos INTEGER');
+    }
+    if (from < 6) {
+      await db.execute('ALTER TABLE patients ADD COLUMN pass_text TEXT');
     }
   }
 
@@ -87,6 +91,7 @@ class Db {
         'id': newId('pt'),
         'name': ((b['patient_name'] ?? '') as String).trim(),
         'phone': phone,
+        'pass_text': '',
         'pass_hash': '',
         'file_no': n,
         'created_at': (b['created_at'] ?? now) as String,
@@ -170,6 +175,7 @@ class Db {
       id TEXT PRIMARY KEY,
       name TEXT,
       phone TEXT,
+      pass_text TEXT,
       pass_hash TEXT,
       username TEXT,
       file_no INTEGER,

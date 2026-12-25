@@ -1677,21 +1677,31 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 /// Her login, on her page where the doctor can see and set it: the username
 /// (her mobile unless changed), whether the password is still the default one,
 /// a way to change both, and one tap to send them to her on WhatsApp.
-class _PatientLoginCard extends StatelessWidget {
+class _PatientLoginCard extends StatefulWidget {
   const _PatientLoginCard({required this.phone, required this.name});
   final String phone;
   final String name;
 
   @override
+  State<_PatientLoginCard> createState() => _PatientLoginCardState();
+}
+
+class _PatientLoginCardState extends State<_PatientLoginCard> {
+  bool _shown = false;
+
+  String get phone => widget.phone;
+
+  @override
   Widget build(BuildContext context) {
     final repo = App.repo;
-    // Listens to the repository, so setting a password shows here at once.
+    // Listens to the data, so what he sets shows here at once.
     return AnimatedBuilder(
       animation: repo,
       builder: (context, _) {
         final user = repo.usernameFor(phone);
         final hasLogin = repo.hasLogin(phone);
         final isDefault = repo.hasDefaultPass(phone);
+        final pass = repo.passwordFor(phone);
         return CardBox(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -1717,15 +1727,34 @@ class _PatientLoginCard extends StatelessWidget {
                 ),
               ] else ...[
                 Text('اسم المستخدم: $user', style: Txt.small),
-                const SizedBox(height: 2),
-                Text(
-                  isDefault
-                      ? 'كلمة المرور: ${repo.defaultPatientPass} (افتراضية - اطلب منها تغييرها)'
-                      : 'كلمة المرور: خاصة بيها - سجلت حسابها أو تم تعيينها',
-                  style: isDefault
-                      ? const TextStyle(fontFamily: 'Cairo', fontSize: 12, color: Pal.amber, fontWeight: FontWeight.w700)
-                      : Txt.tiny,
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        pass == null
+                            ? 'كلمة المرور: غير معروفة - عيّن واحدة جديدة'
+                            : 'كلمة المرور: ${_shown ? pass : '••••••'}',
+                        style: isDefault
+                            ? const TextStyle(fontFamily: 'Cairo', fontSize: 12.5, color: Pal.amber, fontWeight: FontWeight.w700)
+                            : Txt.small,
+                      ),
+                    ),
+                    if (pass != null)
+                      IconButton(
+                        onPressed: () => setState(() => _shown = !_shown),
+                        icon: Icon(_shown ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                            size: 20, color: Pal.muted),
+                        tooltip: _shown ? 'إخفاء' : 'إظهار',
+                        visualDensity: VisualDensity.compact,
+                      ),
+                  ],
                 ),
+                if (isDefault) ...[
+                  const SizedBox(height: 2),
+                  Text('افتراضية - اطلب منها تغييرها من صفحة «حسابي»',
+                      style: const TextStyle(fontFamily: 'Cairo', fontSize: 11.5, color: Pal.amber)),
+                ],
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -1768,7 +1797,7 @@ class _PatientLoginCard extends StatelessWidget {
   Future<void> _edit(BuildContext context) async {
     final repo = App.repo;
     final user = TextEditingController(text: repo.usernameFor(phone));
-    final pass = TextEditingController();
+    final pass = TextEditingController(text: repo.passwordFor(phone) ?? '');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1783,10 +1812,11 @@ class _PatientLoginCard extends StatelessWidget {
               const FieldLabel('اسم المستخدم'),
               AppInput(controller: user, hint: 'رقم الموبايل'),
               const SizedBox(height: 12),
-              const FieldLabel('كلمة مرور جديدة (اتركها فارغة لعدم التغيير)'),
-              AppInput(controller: pass, hint: '••••', obscure: true),
+              const FieldLabel('كلمة المرور'),
+              AppInput(controller: pass, hint: '1234'),
               const SizedBox(height: 8),
-              Text('كلمة المرور بتتخزن مشفرة ومش هتظهر تاني.', style: Txt.tiny),
+              Text('كلمة المرور بتتخزن بشكل يخلي العيادة تشوفها وتبعتها للمريضة في أي وقت.',
+                  style: Txt.tiny),
             ],
           ),
         ),
@@ -1802,13 +1832,14 @@ class _PatientLoginCard extends StatelessWidget {
       ),
     );
     if (ok != true) return;
-    await repo.setPatientLogin(phone,
+    await repo.setPatientLogin(widget.phone,
         username: user.text.trim().isEmpty ? null : user.text.trim(),
         password: pass.text.trim().isEmpty ? null : pass.text.trim());
     if (!context.mounted) return;
     showToast(context, 'تم تحديث بيانات الدخول');
   }
 }
+
 
 class PatientHistoryPage extends StatelessWidget {
   const PatientHistoryPage({super.key, required this.name, required this.phone});
