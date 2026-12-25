@@ -1025,6 +1025,12 @@ class _DoctorAdminPageState extends State<DoctorAdminPage> {
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupPage())),
         ),
         _AdminTile(
+          icon: Icons.science_outlined,
+          title: 'بيانات تجريبية',
+          subtitle: 'حالات جاهزة للتجربة وتمسحها بضغطة',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DemoDataPage())),
+        ),
+        _AdminTile(
           icon: Icons.history_rounded,
           title: 'سجل التغييرات',
           subtitle: 'مين غيّر أو ألغى موعد وامتى',
@@ -2445,6 +2451,75 @@ Future<void> showDoctorRescheduleSheet(BuildContext context, Booking b) async {
       ),
     ),
   );
+}
+
+/// Test cases to try the queue on, and one button to remove them all.
+class DemoDataPage extends StatelessWidget {
+  const DemoDataPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    return ScreenFrame(
+      title: 'بيانات تجريبية',
+      subtitle: 'حالات جاهزة للتجربة - وتمسحها بضغطة',
+      onBack: () => Navigator.pop(context),
+      maxWidth: 620,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CardBox(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('إيه اللي هيتضاف', style: Txt.h3),
+                const SizedBox(height: 6),
+                Text(
+                  'خمس حالات باسم «تجربة - …»:\n'
+                  '• واحدة واصلة ومستنية دورها\n'
+                  '• واحدة في حجرة الكشف\n'
+                  '• واحدة خلصت زيارة\n'
+                  '• واحدة جت متأخرة\n'
+                  '• حجز بكرة',
+                  style: Txt.small,
+                ),
+                const SizedBox(height: 8),
+                Text('بتتضاف على أجندة اليوم، وتقدر تمسحها كلها في أي وقت.', style: Txt.tiny),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          PrimaryButton(
+            label: repo.hasDemoData ? 'الحالات التجريبية موجودة بالفعل' : 'ضيف الحالات التجريبية',
+            icon: Icons.science_outlined,
+            enabled: !repo.hasDemoData,
+            onTap: () async {
+              await repo.seedDemo();
+              if (!context.mounted) return;
+              showToast(context, 'تمت الإضافة - افتح أجندة اليوم');
+            },
+          ),
+          const SizedBox(height: 10),
+          GhostButton(
+            label: 'امسح كل الحالات التجريبية',
+            icon: Icons.delete_sweep_outlined,
+            color: Pal.red,
+            onTap: () async {
+              final ok = await confirmDialog(context,
+                  title: 'حذف البيانات التجريبية',
+                  body: 'هيتم حذف كل حالة اسمها يبدأ بـ «تجربة». الحالات الحقيقية مش هتتأثر.',
+                  yes: 'حذف');
+              if (!ok) return;
+              final n = await repo.clearDemo();
+              if (!context.mounted) return;
+              showToast(context, n == 0 ? 'لا توجد حالات تجريبية' : 'تم حذف $n حالة تجريبية');
+            },
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Who booked and never came: derived from the day passing without an arrival

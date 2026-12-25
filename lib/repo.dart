@@ -653,6 +653,66 @@ class AppRepo extends ChangeNotifier {
     );
   }
 
+  // ------------------------------------------------------------ demo cases
+
+  static const String demoTag = 'تجربة';
+
+  bool get hasDemoData => bookings.any((b) => b.patientName.startsWith(demoTag));
+
+  /// Cases to try the queue on straight away: one waiting, one in the
+  /// examination room, one finished, one who came late, and one tomorrow.
+  /// Named «تجربة - …» so they are never mistaken for real patients.
+  Future<void> seedDemo() async {
+    if (hasDemoData) return;
+    final now = DateTime.now();
+    final today = dayKey(now);
+    final tomorrow = dayKey(now.add(const Duration(days: 1)));
+    final type = visitTypes.isNotEmpty ? visitTypes.first : null;
+    String clock(int minutesAgo) => hhmm((now.hour * 60 + now.minute - minutesAgo + 1440 * 2) % 1440);
+    String stamp(int minutesAgo) => now.subtract(Duration(minutes: minutesAgo)).toUtc().toIso8601String();
+
+    Future<void> add(String name, String day, String time, String status,
+        {String arrivedAt = '', required String phone}) async {
+      final b = Booking(
+        id: newId('bk'),
+        ref: _newRef(day, time),
+        patientName: '$demoTag - $name',
+        patientPhone: normalizePhone(phone),
+        visitTypeId: type?.id ?? 'vt-kashf',
+        visitTypeName: type?.name ?? 'كشف',
+        day: day,
+        time: time,
+        durationMin: type?.durationMin ?? 20,
+        price: type?.price,
+        status: status,
+        arrivedAt: arrivedAt,
+        createdAt: stamp(600),
+      );
+      await _db.insert('bookings', b.toRow());
+      await ensurePatientRecord(name: b.patientName, phone: b.patientPhone);
+    }
+
+    await add('سارة', today, clock(45), stArrived, arrivedAt: stamp(40), phone: '01000000001');
+    await add('منى', today, clock(25), stInRoom, arrivedAt: stamp(30), phone: '01000000002');
+    await add('هدى', today, clock(150), stCompleted, arrivedAt: stamp(145), phone: '01000000003');
+    await add('نور', today, clock(200), stArrived, arrivedAt: stamp(35), phone: '01000000004');
+    await add('أمل', tomorrow, '12:00', stAccepted, phone: '01000000005');
+    await _reloadBookings();
+  }
+
+  /// Removes every test case in one action.
+  Future<int> clearDemo() async {
+    final ids = bookings.where((b) => b.patientName.startsWith(demoTag)).map((b) => b.id).toList();
+    for (final id in ids) {
+      await _db.update('bookings', {'deleted': 1, 'updated_at': nowIso()}, where: 'id = ?', whereArgs: [id]);
+    }
+    await _db.update('patients', {'deleted': 1, 'updated_at': nowIso()},
+        where: 'name LIKE ?', whereArgs: ['$demoTag%']);
+    await _reloadBookings();
+    await _loadFileNos();
+    return ids.length;
+  }
+
   /// The patients list and every visit, as CSV with a BOM so Excel opens the
   /// Arabic correctly.
   String visitsCsv() {
