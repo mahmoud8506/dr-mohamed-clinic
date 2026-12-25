@@ -561,6 +561,9 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                         await repo.completeBooking(b);
                         if (!context.mounted) return;
                         showToast(context, 'تم تسجيل الزيارة');
+                      } else if (v == 'remind') {
+                        final text = repo.reminderMessage(b, repo.clinic);
+                        await launchUrl(Uri.parse(waLink(b.patientPhone, text)));
                       } else if (v == 'wa') {
                         if (!context.mounted) return;
                         Navigator.push(context, MaterialPageRoute(builder: (_) => WhatsAppPreviewPage(booking: b)));
@@ -578,6 +581,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                       PopupMenuItem(value: 'edit', child: Text('تعديل الزيارة والسعر', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'done', child: Text('تمت الزيارة', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'wa', child: Text('واتساب', style: TextStyle(fontFamily: 'Tajawal'))),
+                      PopupMenuItem(value: 'remind', child: Text('تذكير بالموعد', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'call', child: Text('اتصال', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'cancel', child: Text('إلغاء الموعد', style: TextStyle(fontFamily: 'Tajawal', color: Pal.red))),
                     ],
@@ -676,6 +680,18 @@ class _DoctorAdminPageState extends State<DoctorAdminPage> {
           title: 'بيانات العيادة',
           subtitle: 'الاسم والعنوان والتليفون والمواعيد',
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ClinicDataAdminPage())),
+        ),
+        _AdminTile(
+          icon: Icons.event_busy_outlined,
+          title: 'تقرير الغياب',
+          subtitle: 'من حجز ولم يحضر',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NoShowPage())),
+        ),
+        _AdminTile(
+          icon: Icons.groups_2_outlined,
+          title: 'سعة الموعد',
+          subtitle: 'عدد المرضى في نفس الوقت',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CapacityAdminPage())),
         ),
         _AdminTile(
           icon: Icons.lock_outline_rounded,
@@ -1674,4 +1690,107 @@ Future<void> showWalkInSheet(BuildContext context, String day) async {
       ),
     ),
   );
+}
+
+
+/// Who booked and never came: derived from the day passing without an arrival
+/// or a completion, so nothing has to be marked by hand.
+class NoShowPage extends StatelessWidget {
+  const NoShowPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final list = App.repo.noShows;
+    return ScreenFrame(
+      title: 'تقرير الغياب',
+      subtitle: 'مواعيد فاتت من غير تسجيل وصول',
+      onBack: () => Navigator.pop(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (list.isEmpty)
+            const EmptyState(
+                icon: Icons.done_all_rounded, title: 'لا غياب مسجل', body: 'كل المواعيد الفائتة تم تسجيلها')
+          else
+            for (final b in list) ...[
+              CardBox(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(b.patientName, style: Txt.h3),
+                          const SizedBox(height: 2),
+                          Text('${dayLabel(parseDay(b.day))} - ${timeLabel(b.time)}', style: Txt.tiny),
+                          Text('${b.visitTypeName} - ${b.ref}', style: Txt.tiny),
+                        ],
+                      ),
+                    ),
+                    GhostButton(
+                      label: 'واتساب',
+                      height: 38,
+                      onTap: () => launchUrl(
+                        Uri.parse(waLink(b.patientPhone, App.repo.reminderMessage(b, App.repo.clinic))),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+        ],
+      ),
+    );
+  }
+}
+
+/// How many patients one slot takes before the rest go to the waiting list.
+class CapacityAdminPage extends StatefulWidget {
+  const CapacityAdminPage({super.key});
+
+  @override
+  State<CapacityAdminPage> createState() => _CapacityAdminPageState();
+}
+
+class _CapacityAdminPageState extends State<CapacityAdminPage> {
+  late int _value = App.repo.schedule.slotCapacity;
+
+  @override
+  Widget build(BuildContext context) {
+    return ScreenFrame(
+      title: 'سعة الموعد',
+      subtitle: 'عدد المرضى في نفس الوقت',
+      onBack: () => Navigator.pop(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('لو الحجز بقى أكثر من الرقم ده، الباقي بيروح قائمة انتظار اليوم.',
+              style: Txt.small),
+          const SizedBox(height: 16),
+          for (final n in [1, 2, 3, 4, 5])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: CardBox(
+                onTap: () async {
+                  final s = App.repo.schedule..slotCapacity = n;
+                  await App.repo.saveSchedule(s);
+                  if (!context.mounted) return;
+                  setState(() => _value = n);
+                  showToast(context, 'تم الحفظ');
+                },
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(n == 1 ? 'مريضة واحدة في الوقت' : '${arNum(n)} مرضى في نفس الوقت', style: Txt.h3)),
+                    if (_value == n) const Icon(Icons.check_circle_rounded, color: Pal.green, size: 22),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

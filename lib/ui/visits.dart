@@ -237,11 +237,17 @@ class BookingCard extends StatelessWidget {
               ),
             ],
           ),
+          if (!doctorView && !repo.patientCanChange(b) && (b.status == stAccepted || b.status == stArrived)) ...[
+            const SizedBox(height: 10),
+            Text('التعديل أو الإلغاء أونلاين متاح حتى ساعتين قبل الموعد. بعد كده كلمي العيادة.',
+                style: Txt.tiny),
+          ],
           if (!doctorView) ...[
             const SizedBox(height: 12),
             Row(
               children: [
-                if (b.status == stPending || b.status == stAccepted || b.status == stArrived) ...[
+                if ((b.status == stPending || b.status == stAccepted || b.status == stArrived) &&
+                    repo.patientCanChange(b)) ...[
                   Expanded(
                     child: GhostButton(
                       label: 'تعديل الموعد',
@@ -265,7 +271,8 @@ class BookingCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                 ],
-                if (b.status == stPending || b.status == stAccepted || b.status == stArrived || b.status == stWaitlist)
+                if ((b.status == stPending || b.status == stAccepted || b.status == stArrived || b.status == stWaitlist) &&
+                    (b.status == stWaitlist || repo.patientCanChange(b)))
                   Expanded(
                     child: GhostButton(
                       label: 'إلغاء',

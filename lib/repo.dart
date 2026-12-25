@@ -338,11 +338,11 @@ class AppRepo extends ChangeNotifier {
     final out = <String>[];
     for (var t = start; t + step <= end; t += step) {
       if (isToday && t <= nowMinutes) continue;
-      final overlap = busy.any((b) {
+      final taken = busy.where((b) {
         final bs = minutesOf(b.time);
         return t < bs + b.durationMin && bs < t + step;
-      });
-      if (!overlap) out.add(hhmm(t));
+      }).length;
+      if (taken < schedule.slotCapacity) out.add(hhmm(t));
     }
     return out;
   }
@@ -621,6 +621,35 @@ class AppRepo extends ChangeNotifier {
       body: 'تعذر نقل موعدك. موعدك ${dayLabel(parseDay(b.day))} الساعة ${timeLabel(b.time)} كما هو.',
     );
     await _reloadBookings();
+  }
+
+  /// A reminder for the day before: short, with the day, the time and the
+  /// reference so she can find it.
+  String reminderMessage(Booking b, ClinicInfo c) =>
+      'تذكير من ${c.name}\nموعدك ${dayLabel(parseDay(b.day))} الساعة ${timeLabel(b.time)}.\n'
+      'رقم الحجز ${b.ref}.\nلو محتاجة تعدلي أو تلغي، كلمينا على ${c.phone1}.';
+
+  /// Bookings whose day has passed and were never marked arrived or completed.
+  /// Derived, so nobody has to remember to mark a no-show.
+  List<Booking> get noShows {
+    final today = dayKey(DateTime.now());
+    final list = bookings
+        .where((b) => b.day.compareTo(today) < 0 && b.time.isNotEmpty)
+        .where((b) => b.status == stAccepted || b.status == stPending || b.status == stReschedule)
+        .where((b) => b.arrivedAt.isEmpty)
+        .toList()
+      ..sort((a, b) {
+        final d = b.day.compareTo(a.day);
+        return d != 0 ? d : b.time.compareTo(a.time);
+      });
+    return list;
+  }
+
+  /// A patient may cancel or move her own appointment until two hours before.
+  bool patientCanChange(Booking b) {
+    if (b.day.isEmpty || b.time.isEmpty) return true;
+    final at = parseDay(b.day).add(Duration(minutes: minutesOf(b.time)));
+    return DateTime.now().isBefore(at.subtract(const Duration(hours: 2)));
   }
 
   /// A patient who walked in without booking: added straight into a free slot

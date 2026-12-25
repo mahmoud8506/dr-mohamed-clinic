@@ -333,14 +333,21 @@ class DayHours {
 }
 
 class WorkingSchedule {
-  WorkingSchedule({Map<int, DayHours>? days, this.paused = false, List<String>? offDays})
-      : days = days ?? _defaultDays(),
+  WorkingSchedule({
+    Map<int, DayHours>? days,
+    this.paused = false,
+    List<String>? offDays,
+    this.slotCapacity = 1,
+  })  : days = days ?? _defaultDays(),
         offDays = offDays ?? [];
 
   /// Keyed by DateTime.weekday: 1 = الاثنين … 7 = الأحد.
   final Map<int, DayHours> days;
   bool paused;
   List<String> offDays;
+
+  /// How many bookings one slot takes. Anything over goes to the waiting list.
+  int slotCapacity;
 
   static Map<int, DayHours> _defaultDays() {
     final m = <int, DayHours>{};
@@ -361,6 +368,7 @@ class WorkingSchedule {
   Map<String, Object?> toJson() => {
         'paused': paused,
         'off_days': offDays,
+        'slot_capacity': slotCapacity,
         'days': {for (final e in days.entries) '${e.key}': e.value.toJson()},
       };
 
@@ -374,6 +382,7 @@ class WorkingSchedule {
     return WorkingSchedule(
       days: m,
       paused: (j['paused'] as bool?) ?? false,
+      slotCapacity: ((j['slot_capacity'] as int?) ?? 1).clamp(1, 50).toInt(),
       offDays: ((j['off_days'] as List?) ?? []).map((e) => '$e').toList(),
     );
   }
