@@ -58,7 +58,7 @@ const TABLES = {
 
 // Only these setting keys travel between devices. Passwords, sessions and
 // per-device preferences stay on the device that owns them.
-const SYNCED_SETTINGS = ['clinic', 'schedule', 'staff'];
+const SYNCED_SETTINGS = ['clinic', 'schedule', 'staff', 'doctor_pass'];
 
 const CORS = {
   'access-control-allow-origin': '*',

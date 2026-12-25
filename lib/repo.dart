@@ -2122,7 +2122,10 @@ class AppRepo extends ChangeNotifier {
   }
 
   static const List<String> _syncedTables = ['patients', 'bookings', 'visit_types', 'notifications', 'booking_log', 'settings'];
-  static const List<String> _syncedSettings = ['clinic', 'schedule', 'staff'];
+  /// Settings that travel between devices. `doctor_pass` is the doctor's own
+  /// login, as a hash - the web staff login needs it to check a typed password,
+  /// and a hash is all it ever gets.
+  static const List<String> _syncedSettings = ['clinic', 'schedule', 'staff', 'doctor_pass'];
 
   /// The rows this device changed since the last push. The first push after
   /// setup sends everything, which is what seeds a new device.
