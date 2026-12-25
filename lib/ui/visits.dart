@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
@@ -123,6 +124,27 @@ class BookingCard extends StatelessWidget {
   final bool showPatient;
   final bool doctorView;
 
+  /// Her own copy of the booking: saved and shared on the phone, downloaded in
+  /// the browser. Built off the main thread by the repository.
+  Future<void> _savePdf(BuildContext context, Booking b) async {
+    try {
+      final bytes = await App.repo.bookingPdf(b);
+      final path = await App.repo.savePdf('booking-${b.ref}', bytes);
+      if (!context.mounted) return;
+      if (path == null) {
+        showToast(context, 'تعذر تجهيز الملف');
+        return;
+      }
+      if (path == 'download') {
+        showToast(context, 'تم تنزيل الملف - افتحيه أو اطبعيه من المتصفح');
+        return;
+      }
+      await Share.shareXFiles([XFile(path)], text: 'تأكيد موعد - ${b.patientName}');
+    } catch (e) {
+      if (context.mounted) showToast(context, 'تعذر تجهيز الملف');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final repo = App.repo;
@@ -195,6 +217,16 @@ class BookingCard extends StatelessWidget {
               ),
             ],
           ),
+          if (!doctorView && (b.status == stAccepted || b.status == stArrived || b.status == stInRoom || b.status == stCompleted))
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => _savePdf(context, b),
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 17, color: Pal.green),
+                label: const Text('حفظ PDF',
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 13.5, color: Pal.green, fontWeight: FontWeight.w600)),
+              ),
+            ),
           if (!doctorView && !repo.patientCanChange(b) && (b.status == stAccepted || b.status == stArrived)) ...[
             const SizedBox(height: 10),
             Text('التعديل أو الإلغاء أونلاين متاح حتى ساعتين قبل الموعد. بعد كده كلمي العيادة.',

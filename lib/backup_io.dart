@@ -112,3 +112,12 @@ Future<void> deleteFile(String path) async {
     if (await f.exists()) await f.delete();
   } catch (_) {}
 }
+
+/// Phone: a PDF written where the share sheet can reach it.
+Future<String?> writePdfFile(String name, List<int> bytes) async {
+  final dir = await getTemporaryDirectory();
+  final stamp = DateTime.now().millisecondsSinceEpoch;
+  final out = p.join(dir.path, '$name-$stamp.pdf');
+  await File(out).writeAsBytes(bytes, flush: true);
+  return out;
+}

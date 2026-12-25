@@ -866,6 +866,47 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
     return {for (var i = 0; i < queue.length; i++) queue[i].id: i + 1};
   }
 
+  /// One booking as a page: saved and shared on the phone, downloaded in the
+  /// browser. Built off the main thread by the repository.
+  Future<void> _saveBookingPdf(BuildContext context, Booking b) async {
+    try {
+      final bytes = await App.repo.bookingPdf(b);
+      final path = await App.repo.savePdf('booking-${b.ref}', bytes);
+      if (!context.mounted) return;
+      if (path == null) {
+        showToast(context, 'تعذر تجهيز الملف');
+        return;
+      }
+      if (path == 'download') {
+        showToast(context, 'تم تنزيل الملف - افتحه أو اطبعه من المتصفح');
+        return;
+      }
+      await Share.shareXFiles([XFile(path)], text: 'تأكيد موعد - ${b.patientName}');
+    } catch (e) {
+      if (context.mounted) showToast(context, 'تعذر تجهيز الملف');
+    }
+  }
+
+  /// The whole day on one page, for the desk.
+  Future<void> _saveAgendaPdf(BuildContext context) async {
+    try {
+      final bytes = await App.repo.agendaPdf(_day);
+      final path = await App.repo.savePdf('agenda-$_day', bytes);
+      if (!context.mounted) return;
+      if (path == null) {
+        showToast(context, 'تعذر تجهيز الملف');
+        return;
+      }
+      if (path == 'download') {
+        showToast(context, 'تم تنزيل أجندة اليوم - افتحها أو اطبعها من المتصفح');
+        return;
+      }
+      await Share.shareXFiles([XFile(path)], text: 'أجندة ${dayLabel(parseDay(_day))}');
+    } catch (e) {
+      if (context.mounted) showToast(context, 'تعذر تجهيز الملف');
+    }
+  }
+
   /// Flip the chip now, write behind it, and put it back if the write fails.
   Future<void> _changeState(
       Booking b, String status, Future<void> Function() write, String done) async {
@@ -984,10 +1025,22 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
           );
         }),
         const SizedBox(height: 12),
-        GhostButton(
-          label: 'حجز سريع - مريضة جاءت بدون حجز',
-          icon: Icons.person_add_alt_1_outlined,
-          onTap: () => showWalkInSheet(context, _day),
+        Row(
+          children: [
+            Expanded(
+              child: GhostButton(
+                label: 'حجز سريع - مريضة جاءت بدون حجز',
+                icon: Icons.person_add_alt_1_outlined,
+                onTap: () => showWalkInSheet(context, _day),
+              ),
+            ),
+            const SizedBox(width: 10),
+            GhostButton(
+              label: 'أجندة اليوم PDF',
+              icon: Icons.picture_as_pdf_outlined,
+              onTap: () => _saveAgendaPdf(context),
+            ),
+          ],
         ),
         const SizedBox(height: 16),
         if (list.isEmpty)
@@ -1109,7 +1162,9 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                             ),
                           ),
                         );
-                      } else if (v == 'move') {
+                      } else if (v == 'pdf') {
+                      await _saveBookingPdf(context, b);
+                    } else if (v == 'move') {
                         if (!context.mounted) return;
                         await showDoctorRescheduleSheet(context, b);
                       } else if (v == 'up' || v == 'down') {
@@ -1141,6 +1196,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                         const PopupMenuItem(value: 'up', child: Text('تقديم في الدور', style: TextStyle(fontFamily: 'Cairo'))),
                         const PopupMenuItem(value: 'down', child: Text('تأخير في الدور', style: TextStyle(fontFamily: 'Cairo'))),
                       ],
+                      const PopupMenuItem(value: 'pdf', child: Text('حفظ PDF', style: TextStyle(fontFamily: 'Cairo'))),
                       const PopupMenuItem(value: 'remind', child: Text('تذكير بالموعد', style: TextStyle(fontFamily: 'Cairo'))),
                       const PopupMenuItem(value: 'call', child: Text('اتصال', style: TextStyle(fontFamily: 'Cairo'))),
                       const PopupMenuItem(value: 'cancel', child: Text('إلغاء الموعد', style: TextStyle(fontFamily: 'Cairo', color: Pal.red))),

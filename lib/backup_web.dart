@@ -43,3 +43,13 @@ Future<void> restorePreviousDatabase(String dbName) async {}
 Future<void> dropPreviousDatabase(String dbName) async {}
 
 Future<void> deleteFile(String path) async {}
+
+/// In the browser a PDF is a download, and the browser's own viewer prints it.
+Future<String?> writePdfFile(String name, List<int> bytes) async {
+  final blob = html.Blob([bytes], 'application/pdf');
+  final url = html.Url.createObjectUrlFromBlob(blob);
+  final a = html.AnchorElement(href: url)..download = '$name.pdf';
+  a.click();
+  html.Url.revokeObjectUrl(url);
+  return 'download';
+}

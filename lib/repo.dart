@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'backup_io.dart' if (dart.library.html) 'backup_web.dart' as backup;
+import 'booking_pdf.dart';
 import 'ticket_image.dart';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 
@@ -1808,6 +1810,75 @@ class AppRepo extends ChangeNotifier {
   /// A copy of the database file to send off the phone, or null in a browser
   /// where there is no such file.
   Future<String?> backupFile() => backup.copyDatabaseFile(Db.dbName);
+
+  /// Where the booking QR takes her: the app in a browser, where she signs in
+  /// and follows her appointments.
+  static const String patientAppUrl = 'https://clinic-msabdelhafez.vercel.app';
+
+  /// The fonts and the logo every PDF needs, read once per call. They travel
+  /// into the isolate as bytes, so nothing Flutter-only crosses the boundary.
+  Future<Map<String, Object?>> _pdfBase() async {
+    final font = (await rootBundle.load('assets/fonts/Cairo-Regular.ttf')).buffer.asUint8List();
+    final bold = (await rootBundle.load('assets/fonts/Cairo-Bold.ttf')).buffer.asUint8List();
+    final logo = (await rootBundle.load('assets/icon/logo.png')).buffer.asUint8List();
+    return <String, Object?>{
+      'font': font,
+      'bold': bold,
+      'logo': logo,
+      'clinicName': clinic.name,
+      'doctor': clinic.doctor,
+      'title1': clinic.title1,
+      'title2': clinic.title2,
+      'address': clinic.address,
+      'phone1': clinic.phone1,
+      'phone2': clinic.phone2,
+      'whatsapp': clinic.whatsapp,
+      'appUrl': patientAppUrl,
+    };
+  }
+
+  /// One booking as a page he can hand her or print. Drawn off the main thread:
+  /// a PDF takes a moment, and the screen must not wait for it.
+  Future<Uint8List> bookingPdf(Booking b) async {
+    final payload = await _pdfBase();
+    final fileNo = fileNoFor(b.patientPhone);
+    final queue = queueIndexOn(b.day)[b.id];
+    payload.addAll(<String, Object?>{
+      'name': b.patientName,
+      'mobile': prettyPhone(b.patientPhone),
+      'fileNo': fileNo == null ? '' : arNum(fileNo),
+      'day': dayLabel(parseDay(b.day)),
+      'time': b.time.isEmpty ? 'قائمة انتظار' : timeLabel(b.time),
+      'type': b.visitTypeName,
+      'ref': b.ref,
+      'queue': queue == null ? '' : arNum(queue),
+      'username': hasLogin(b.patientPhone) ? usernameFor(b.patientPhone) : '',
+    });
+    return compute(bookingPdfBytes, payload);
+  }
+
+  /// The day's agenda, in the order the queue will call them.
+  Future<Uint8List> agendaPdf(String day) async {
+    final payload = await _pdfBase();
+    final list = bookingsOn(day);
+    final index = queueIndexOn(day);
+    payload['date'] = dayLabel(parseDay(day));
+    payload['rows'] = <Map<String, Object?>>[
+      for (final b in list)
+        <String, Object?>{
+          'time': b.time.isEmpty ? 'انتظار' : timeLabel(b.time),
+          'queue': index[b.id] == null ? '' : arNum(index[b.id]!),
+          'name': b.patientName,
+          'phone': prettyPhone(b.patientPhone),
+          'type': b.visitTypeName,
+          'status': statusLabel(b.status),
+        },
+    ];
+    return compute(agendaPdfBytes, payload);
+  }
+
+  /// The phone hands the file to the share sheet; the browser downloads it.
+  Future<String?> savePdf(String name, Uint8List bytes) => backup.writePdfFile(name, bytes);
 
   /// A restore can only happen where there is a database file to replace.
   bool get supportsImport => backup.supportsImport;
