@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'db/db.dart';
 import 'models.dart';
+import 'notifications.dart';
 
 /// The single data door of the app.
 ///
@@ -468,6 +469,12 @@ class AppRepo extends ChangeNotifier {
           : 'طلبك في ${dayLabel(parseDay(day))} الساعة ${timeLabel(b.time)} بانتظار تأكيد العيادة. رقم الحجز ${b.ref}.',
     );
     await _reloadBookings();
+    if (!waitlist) {
+      // Ask for the notification permission here, at the moment she commits,
+      // then put the two reminders on her own phone.
+      await ClinicNotifications.ensurePermission();
+      await ClinicNotifications.scheduleFor(b, clinic);
+    }
     return b;
   }
 
@@ -576,6 +583,7 @@ class AppRepo extends ChangeNotifier {
         body: '${b.patientName} ألغى موعد ${dayLabel(parseDay(b.day))} الساعة ${timeLabel(b.time)}.',
       );
     }
+    await ClinicNotifications.cancelFor(b);
     await _reloadBookings();
   }
 
@@ -626,6 +634,8 @@ class AppRepo extends ChangeNotifier {
       body: 'موعدك الجديد ${dayLabel(parseDay(b.proposedDay))} الساعة ${timeLabel(b.proposedTime)}. رقم الحجز ${b.ref}.',
     );
     await _reloadBookings();
+    final fresh = bookings.where((x) => x.id == b.id).toList();
+    if (fresh.isNotEmpty) await ClinicNotifications.scheduleFor(fresh.first, clinic);
   }
 
   Future<void> rejectReschedule(Booking b) async {

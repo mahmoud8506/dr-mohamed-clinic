@@ -21,6 +21,8 @@ dependencies:
   pdf: ^3.11.1
   printing: ^5.13.0
   share_plus: ^10.0.0
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.9.4
 
 dev_dependencies:
   flutter_test:

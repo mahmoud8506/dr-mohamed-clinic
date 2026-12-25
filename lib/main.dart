@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app.dart';
 import 'models.dart';
+import 'notifications.dart';
 import 'repo.dart';
 import 'theme.dart';
 import 'ui/booking.dart';
@@ -18,6 +19,8 @@ Future<void> main() async {
   App.repo = AppRepo();
   // Start loading, but never hold the first frame on it: the shell shows a
   // spinner (or the start-up error) while the database opens.
+  ClinicNotifications.onOpen = () => App.tab.value = 1;
+  unawaited(ClinicNotifications.init());
   unawaited(App.repo.init());
   runApp(const ClinicApp());
 }
