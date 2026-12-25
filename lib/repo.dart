@@ -512,7 +512,11 @@ class AppRepo extends ChangeNotifier {
     final p = normalizePhone(phone);
     if (next.trim().length < 4) return 'كلمة السر الجديدة ٤ أحرف على الأقل';
     final rows = await _db.query('patients', where: 'phone = ? AND deleted = 0', whereArgs: [p], limit: 1);
-    if (rows.isEmpty) return 'لا يوجد حساب بهذا الرقم';
+    if (rows.isEmpty) {
+      final waiting = bookings.any((b) => b.patientPhone == p && (b.status == stPending || b.status == stWaitlist));
+      if (waiting) return 'حسابك بيتفعّل أول ما العيادة تأكد الحجز. هتلاقي بيانات الدخول في رسالة التأكيد.';
+      return 'لا يوجد حساب بهذا الرقم';
+    }
     final storedText = (rows.first['pass_text'] ?? '') as String;
     final storedHash = (rows.first['pass_hash'] ?? '') as String;
     final isDefault = storedText == defaultPatientPass ||
@@ -606,11 +610,17 @@ class AppRepo extends ChangeNotifier {
     return list;
   }
 
+  /// Confirmed or later - a woman whose request is still waiting, or was
+  /// declined, is not on the clinic's patient list yet.
+  static bool _isPatientStatus(String status) =>
+      status == stAccepted || status == stArrived || status == stInRoom || status == stCompleted;
+
   List<PatientRow> _computePatients() {
     final byPhone = <String, PatientRow>{};
     for (final b in bookings) {
       final key = b.patientPhone;
       if (key.isEmpty) continue;
+      if (!_isPatientStatus(b.status)) continue;
       final row = byPhone[key];
       final upcoming = b.when.isAfter(DateTime.now().subtract(const Duration(days: 1))) &&
           (b.status == stAccepted || b.status == stPending || b.status == stArrived);
@@ -1136,7 +1146,8 @@ class AppRepo extends ChangeNotifier {
           : 'طلبك في ${dayLabel(parseDay(day))} الساعة ${timeLabel(b.time)} بانتظار تأكيد العيادة. رقم الحجز ${b.ref}.',
     );
     await _reloadBookings();
-    await ensurePatientRecord(name: b.patientName, phone: b.patientPhone);
+    // A request is only a request: no file, no account, nothing on the
+    // patients list. Her record is created when the clinic confirms.
     await _log(b, 'created');
     if (!waitlist) {
       // Ask for the notification permission here, at the moment she commits,
@@ -1168,8 +1179,10 @@ class AppRepo extends ChangeNotifier {
       whereArgs: [b.id],
     );
     await _log(b, 'accepted');
-    // The booking is confirmed, so her login exists from now on: her mobile,
-    // and 1234 until she changes it.
+    // Confirmation is the moment she becomes a patient of the clinic: her
+    // record is created now, and her login opens with it - her mobile as the
+    // username, 1234 until she changes it.
+    await ensurePatientRecord(name: b.patientName, phone: b.patientPhone);
     await ensurePatientLogin(b.patientPhone);
     await _addNotification(
       audience: 'patient',
