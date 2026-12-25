@@ -1,4 +1,4 @@
-import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -85,10 +85,10 @@ class _BackupPageState extends State<BackupPage> {
     );
     if (!ok) return;
     if (!mounted) return;
-    final picked = await FilePicker.pickFiles(type: FileType.any);
-    if (picked == null || picked.files.isEmpty) return;
-    final path = picked.files.first.path;
-    if (path == null || path.isEmpty) {
+    final picked = await openFile();
+    if (picked == null) return;
+    final path = picked.path;
+    if (path.isEmpty) {
       if (mounted) showToast(context, 'تعذر قراءة الملف. جرّب تختاره تاني.');
       return;
     }
