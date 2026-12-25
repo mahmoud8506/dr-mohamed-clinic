@@ -775,7 +775,6 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                               'وصلت ${clockOfIso(b.arrivedAt)}',
                               if (repo.waitingForHerTime(b)) 'ميعادها لسه ما جاء',
                               if (repo.arrivedLate(b)) 'وصلت متأخرة - آخر الدور',
-                              if (b.status == stArrived || b.status == stInRoom) _queuePlace(b),
                             ].join(' - '),
                             style: repo.waitingForHerTime(b) || repo.arrivedLate(b)
                                 ? const TextStyle(
@@ -785,6 +784,18 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                       ],
                     ),
                   ),
+                  if ((b.status == stArrived || b.status == stInRoom) && _queuePlace(b).isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(color: Pal.green, borderRadius: BorderRadius.circular(9)),
+                      child: Text(
+                        _queuePlace(b),
+                        style: const TextStyle(
+                            fontFamily: 'Tajawal', fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   StatusChip(status: _pending[b.id] ?? b.status, small: true),
                   const SizedBox(width: 8),
                   PopupMenuButton<String>(
