@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
@@ -189,7 +191,7 @@ class _RevenuePageState extends State<RevenuePage> {
     );
   }
 
-  Future<List<int>> _buildPdf(
+  Future<Uint8List> _buildPdf(
     List<Booking> rows,
     int total,
     Map<String, int> byType,
@@ -251,6 +253,6 @@ class _RevenuePageState extends State<RevenuePage> {
         ],
       ),
     );
-    return doc.save();
+    return Uint8List.fromList(await doc.save());
   }
 }

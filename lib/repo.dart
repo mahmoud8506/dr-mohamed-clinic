@@ -325,15 +325,6 @@ class AppRepo extends ChangeNotifier {
     return list;
   }
 
-  List<Booking> bookingsForPhone(String phone) {
-    final list = bookings.where((b) => b.patientPhone == phone).toList();
-    list.sort((a, b) {
-      final c = b.day.compareTo(a.day);
-      return c != 0 ? c : b.time.compareTo(a.time);
-    });
-    return list;
-  }
-
   /// Free start times for one day, generated from the working hours and the
   /// visit duration. A slot is taken when an active booking overlaps it.
   List<String> slotsFor(String day, int durationMin, {String? ignoreId}) {
