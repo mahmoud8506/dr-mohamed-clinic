@@ -220,6 +220,7 @@ class BookingCard extends StatelessWidget {
                           : 'رقم الحجز ${b.ref}${fileNo == null || !doctorView ? '' : ' - ملف ${arNum(fileNo)}'}',
                       style: Txt.tiny,
                     ),
+                    if (!doctorView) ArrivalCountdown(booking: b),
                     if (b.status == stReschedule && b.proposedDay.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Container(

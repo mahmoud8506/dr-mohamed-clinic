@@ -115,6 +115,7 @@ class PatientHomePage extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text('${next.visitTypeName} - رقم الحجز ${next.ref}',
                     style: TextStyle(fontFamily: 'Tajawal', fontSize: 14, color: Colors.white.withValues(alpha: 0.9))),
+                ArrivalCountdown(booking: next, color: Colors.white, large: true),
                 const SizedBox(height: 14),
                 Row(
                   children: [

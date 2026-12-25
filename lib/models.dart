@@ -17,6 +17,37 @@ const List<String> monthAr = [
   'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
 ];
 
+/// Minutes from now until her appointment; negative once it has passed.
+int? minutesUntilAppointment(Booking b) {
+  if (b.day.isEmpty || b.time.isEmpty) return null;
+  final at = parseDay(b.day).add(Duration(minutes: minutesOf(b.time)));
+  return at.difference(DateTime.now()).inMinutes;
+}
+
+/// What the patient sees before she arrives: how long is left, or how late it
+/// is once the hour has passed. Null once she has arrived, or when the booking
+/// is no longer waiting for her.
+String? arrivalCountdown(Booking b) {
+  if (b.status == stArrived || b.status == stInRoom || b.status == stCompleted) return null;
+  if (b.status != stAccepted && b.status != stPending) return null;
+  final m = minutesUntilAppointment(b);
+  if (m == null) return null;
+  if (m < 0) {
+    // Past a few hours it is no longer a countdown, it is old news.
+    if (m < -180) return null;
+    return 'فات موعدك بـ ${arNum(-m)} دقيقة - كلمي العيادة';
+  }
+  if (m < 60) return 'باقي على حضورك ${arNum(m)} دقيقة';
+  if (m < 24 * 60) {
+    final h = m ~/ 60;
+    final mm = m % 60;
+    return mm == 0
+        ? 'باقي على حضورك ${arNum(h)} ساعة'
+        : 'باقي على حضورك ${arNum(h)} ساعة و${arNum(mm)} دقيقة';
+  }
+  return 'باقي على موعدك ${arNum(m ~/ (24 * 60))} يوم';
+}
+
 /// The Arabic label for a booking status, used where a chip is not available.
 String statusLabel(String status) => switch (status) {
       stPending => 'قيد الانتظار',

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemNavigator;
@@ -300,6 +302,66 @@ class BellButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _CircleIcon(icon: Icons.notifications_none_rounded, onTap: onTap, badge: badge);
+}
+
+/// The live «باقي على حضورك» line on a patient's upcoming visit. It ticks on
+/// its own, turns red once the hour has passed, and disappears when she is
+/// marked as arrived.
+class ArrivalCountdown extends StatefulWidget {
+  const ArrivalCountdown({super.key, required this.booking, this.color, this.large = false});
+
+  final Booking booking;
+  final Color? color;
+  final bool large;
+
+  @override
+  State<ArrivalCountdown> createState() => _ArrivalCountdownState();
+}
+
+class _ArrivalCountdownState extends State<ArrivalCountdown> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = arrivalCountdown(widget.booking);
+    if (text == null) return const SizedBox.shrink();
+    final late = (minutesUntilAppointment(widget.booking) ?? 0) < 0;
+    final color = widget.color ?? (late ? Pal.red : Pal.green);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Icon(late ? Icons.alarm_off_rounded : Icons.timer_outlined, size: widget.large ? 17 : 14, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontFamily: 'Tajawal',
+                fontSize: widget.large ? 13.5 : 11.5,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class FieldLabel extends StatelessWidget {
