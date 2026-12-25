@@ -612,6 +612,27 @@ class AppRepo extends ChangeNotifier {
     await _reloadBookings();
   }
 
+  /// The doctor correcting a visit: its type, its price, and any additions.
+  /// A price of null means "not set yet" and shows as لم يُحدَّد everywhere.
+  Future<void> updateVisit(
+    Booking b, {
+    String? visitTypeId,
+    String? visitTypeName,
+    int? durationMin,
+    bool setPrice = false,
+    int? price,
+    int? additions,
+  }) async {
+    final map = <String, Object?>{'updated_at': nowIso()};
+    if (visitTypeId != null) map['visit_type_id'] = visitTypeId;
+    if (visitTypeName != null) map['visit_type_name'] = visitTypeName;
+    if (durationMin != null) map['duration_min'] = durationMin;
+    if (setPrice) map['price'] = price;
+    if (additions != null) map['additions'] = additions;
+    await _db.update('bookings', map, where: 'id = ?', whereArgs: [b.id]);
+    await _reloadBookings();
+  }
+
   /// The patient is in the clinic. Keeps the booking in the day's list and
   /// still holds its slot, but the doctor can see at a glance who has arrived.
   Future<void> markArrived(Booking b) async {

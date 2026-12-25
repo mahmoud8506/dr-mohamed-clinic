@@ -544,7 +544,10 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                     color: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     onSelected: (v) async {
-                      if (v == 'arrived') {
+                      if (v == 'edit') {
+                        if (!context.mounted) return;
+                        await showVisitEditSheet(context, b);
+                      } else if (v == 'arrived') {
                         await repo.markArrived(b);
                         if (!context.mounted) return;
                         showToast(context, 'تم تسجيل وصول المريضة');
@@ -566,6 +569,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                     },
                     itemBuilder: (_) => const [
                       PopupMenuItem(value: 'arrived', child: Text('وصلت العيادة', style: TextStyle(fontFamily: 'Tajawal'))),
+                      PopupMenuItem(value: 'edit', child: Text('تعديل الزيارة والسعر', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'done', child: Text('تمت الزيارة', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'wa', child: Text('واتساب', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'call', child: Text('اتصال', style: TextStyle(fontFamily: 'Tajawal'))),
@@ -1497,4 +1501,74 @@ class _DoctorPatientsPageState extends State<DoctorPatientsPage> {
       ],
     );
   }
+}
+
+
+/// The doctor's sheet on one visit: change its type, its price, and add any
+/// financial additions on top. Nothing here is visible to the patient.
+Future<void> showVisitEditSheet(BuildContext context, Booking b) async {
+  final repo = App.repo;
+  final types = repo.visitTypes.where((t) => t.active).toList();
+  var typeId = b.visitTypeId;
+  final priceCtrl = TextEditingController(text: b.price?.toString() ?? '');
+  final addCtrl = TextEditingController(text: b.additions == 0 ? '' : b.additions.toString());
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    builder: (ctx) => Padding(
+      padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(ctx).viewInsets.bottom),
+      child: StatefulBuilder(
+        builder: (ctx, setSheet) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('تعديل الزيارة', style: Txt.h3),
+            const SizedBox(height: 4),
+            Text('${b.patientName} - ${b.ref}', style: Txt.tiny),
+            const SizedBox(height: 16),
+            const FieldLabel('نوع الزيارة'),
+            DropdownButtonFormField<String>(
+              value: types.any((t) => t.id == typeId) ? typeId : null,
+              items: [
+                for (final t in types)
+                  DropdownMenuItem(value: t.id, child: Text(t.name, style: const TextStyle(fontFamily: 'Tajawal'))),
+              ],
+              onChanged: (v) => setSheet(() => typeId = v ?? typeId),
+              decoration: const InputDecoration(hintText: 'اختر النوع'),
+            ),
+            const SizedBox(height: 14),
+            const FieldLabel('سعر الزيارة'),
+            AppInput(controller: priceCtrl, hint: 'اتركه فارغاً إن لم تحدده', keyboard: TextInputType.number),
+            const SizedBox(height: 14),
+            const FieldLabel('إضافات مالية'),
+            AppInput(controller: addCtrl, hint: 'مبلغ إضافي على سعر الزيارة', keyboard: TextInputType.number),
+            const SizedBox(height: 18),
+            PrimaryButton(
+              label: 'حفظ',
+              onTap: () async {
+                final picked = types.where((t) => t.id == typeId).toList();
+                final priceText = priceCtrl.text.trim();
+                await repo.updateVisit(
+                  b,
+                  visitTypeId: picked.isEmpty ? null : picked.first.id,
+                  visitTypeName: picked.isEmpty ? null : picked.first.name,
+                  durationMin: picked.isEmpty ? null : picked.first.durationMin,
+                  setPrice: true,
+                  price: priceText.isEmpty ? null : int.tryParse(priceText),
+                  additions: int.tryParse(addCtrl.text.trim()) ?? 0,
+                );
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+                if (!context.mounted) return;
+                showToast(context, 'تم تحديث الزيارة');
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
