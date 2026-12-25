@@ -573,9 +573,15 @@ class _WhatsAppPreviewPageState extends State<WhatsAppPreviewPage> {
 /// «دور ٢» - where she stands among the women already in the clinic. Taken
 /// from her own day's queue, so a woman who is here always has a number.
 String _queuePlace(Booking b) {
+  final n = _queueNumber(b);
+  return n == null ? '' : 'دور ${arNum(n)}';
+}
+
+/// Her place in the queue as a number, for the round badge on the card.
+int? _queueNumber(Booking b) {
   final q = App.repo.queueOn(b.day);
   final i = q.indexWhere((x) => x.id == b.id);
-  return i < 0 ? '' : 'دور ${arNum(i + 1)}';
+  return i < 0 ? null : i + 1;
 }
 
 class DoctorAgendaPage extends StatefulWidget {
@@ -784,17 +790,19 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                       ],
                     ),
                   ),
-                  if ((b.status == stArrived || b.status == stInRoom) && _queuePlace(b).isNotEmpty) ...[
+                  if ((b.status == stArrived || b.status == stInRoom) && _queueNumber(b) != null) ...[
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(color: Pal.green, borderRadius: BorderRadius.circular(9)),
+                      width: 38,
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(color: Pal.green, shape: BoxShape.circle),
                       child: Text(
-                        _queuePlace(b),
+                        arNum(_queueNumber(b)),
                         style: const TextStyle(
-                            fontFamily: 'Tajawal', fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
+                            fontFamily: 'Tajawal', fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                   ],
                   StatusChip(status: _pending[b.id] ?? b.status, small: true),
                   const SizedBox(width: 8),
@@ -823,6 +831,9 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                             ),
                           ),
                         );
+                      } else if (v == 'move') {
+                        if (!context.mounted) return;
+                        await showDoctorRescheduleSheet(context, b);
                       } else if (v == 'up' || v == 'down') {
                         final moved = await repo.moveInQueue(b, up: v == 'up');
                         if (!context.mounted) return;
@@ -843,6 +854,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                       const PopupMenuItem(value: 'inroom', child: Text('في حجرة الكشف', style: TextStyle(fontFamily: 'Tajawal'))),
                       const PopupMenuItem(value: 'done', child: Text('تمت الزيارة', style: TextStyle(fontFamily: 'Tajawal'))),
                       const PopupMenuItem(value: 'edit', child: Text('تعديل الزيارة والسعر', style: TextStyle(fontFamily: 'Tajawal'))),
+                      const PopupMenuItem(value: 'move', child: Text('تأجيل الموعد', style: TextStyle(fontFamily: 'Tajawal'))),
                       // Her place in the queue is his to set once she is in.
                       if (b.status == stArrived && repo.timeHasCome(b)) ...[
                         const PopupMenuItem(value: 'up', child: Text('تقديم في الدور', style: TextStyle(fontFamily: 'Tajawal'))),
@@ -2334,6 +2346,77 @@ class _StatCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The doctor moving an appointment to another day and slot, with a
+/// confirmation first because it changes her booking.
+Future<void> showDoctorRescheduleSheet(BuildContext context, Booking b) async {
+  final repo = App.repo;
+  var day = b.day;
+  String? slot = null;
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    builder: (ctx) => Padding(
+      padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(ctx).viewInsets.bottom),
+      child: StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final free = repo.slotsFor(day, b.durationMin).where((s) => !(s == b.time && day == b.day)).toList();
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('تأجيل الموعد', style: Txt.h3),
+              const SizedBox(height: 4),
+              Text('${b.patientName} - ${b.ref} - ${dayLabel(parseDay(b.day))} ${timeLabel(b.time)}', style: Txt.tiny),
+              const SizedBox(height: 14),
+              DayStrip(selected: day, durationMin: b.durationMin, onPick: (d) => setSheet(() {
+                    day = d;
+                    slot = null;
+                  })),
+              const SizedBox(height: 14),
+              if (free.isEmpty)
+                Text('لا يوجد وقت فاضي في اليوم ده. اختار يوم تاني.', style: Txt.small)
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final s in free)
+                      SlotButton(label: timeLabel(s), selected: slot == s, onTap: () => setSheet(() => slot = s)),
+                  ],
+                ),
+              const SizedBox(height: 18),
+              PrimaryButton(
+                label: 'تأجيل الموعد',
+                enabled: slot != null,
+                onTap: () async {
+                  final at = slot;
+                  if (at == null) return;
+                  final ok = await confirmDialog(
+                    context,
+                    title: 'تأجيل الموعد',
+                    body: 'سيتم نقل ${b.patientName} إلى ${dayLabel(parseDay(day))} الساعة ${timeLabel(at)}، '
+                        'والموعد القديم يتحرر برقم حجز جديد.',
+                    yes: 'تأجيل',
+                    no: 'رجوع',
+                  );
+                  if (!ok) return;
+                  final fresh = await repo.doctorReschedule(b, day, at);
+                  if (!ctx.mounted) return;
+                  Navigator.pop(ctx);
+                  if (!context.mounted) return;
+                  showToast(context, fresh == null ? 'الموعد كما هو' : 'تم التأجيل - رقم الحجز ${fresh.ref}');
+                },
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }
 
 /// Who booked and never came: derived from the day passing without an arrival

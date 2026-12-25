@@ -1013,6 +1013,48 @@ class AppRepo extends ChangeNotifier {
     await _reloadBookings();
   }
 
+  /// The doctor moving a booking to another day and slot: the old slot frees
+  /// because the row moves off it, the new slot is taken, the reference follows
+  /// the new slot, and the change is logged and sent to the patient.
+  Future<Booking?> doctorReschedule(Booking b, String day, String time) async {
+    if (day == b.day && time == b.time) return null;
+    final ref = _newRef(day, time);
+    final from = '${dayLabel(parseDay(b.day))} ${timeLabel(b.time)}';
+    final to = '${dayLabel(parseDay(day))} ${timeLabel(time)}';
+    await _db.update(
+      'bookings',
+      {
+        'day': day,
+        'time': time,
+        'ref': ref,
+        'status': stAccepted,
+        'arrived_at': '',
+        'queue_pos': null,
+        'proposed_day': '',
+        'proposed_time': '',
+        'updated_at': nowIso(),
+      },
+      where: 'id = ?',
+      whereArgs: [b.id],
+    );
+    await _reloadBookings();
+    await _log(b, 'reschedule_ok', detail: 'من $from إلى $to - رقم $ref');
+    await _addNotification(
+      audience: 'patient',
+      phone: b.patientPhone,
+      bookingId: b.id,
+      kind: 'confirm',
+      title: 'تم تغيير موعدك',
+      body: 'موعدك الجديد $to. رقم الحجز $ref.',
+    );
+    final fresh = bookings.where((x) => x.id == b.id).toList();
+    if (fresh.isNotEmpty) {
+      await ClinicNotifications.cancelFor(b);
+      await ClinicNotifications.scheduleFor(fresh.first, clinic);
+    }
+    return fresh.isEmpty ? null : fresh.first;
+  }
+
   Future<void> approveReschedule(Booking b) async {
     if (b.proposedDay.isEmpty) return;
     await _db.update(
