@@ -3,6 +3,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -13,6 +16,8 @@ import '../theme.dart';
 import 'booking.dart';
 import 'common.dart';
 import 'backup.dart';
+import 'display.dart';
+import 'entrance.dart';
 import 'revenue.dart';
 import 'visits.dart';
 
@@ -138,6 +143,8 @@ class _DoctorShellState extends State<DoctorShell> {
             decoration: BoxDecoration(color: Pal.amberSoft, borderRadius: BorderRadius.circular(20)),
             child: Text('${arNum(pending)} طلب', style: const TextStyle(fontFamily: 'Cairo', fontSize: 12.5, color: Pal.amber, fontWeight: FontWeight.w700)),
           ),
+        const SizedBox(width: 6),
+        const QuickSearchButton(),
         const SizedBox(width: 10),
       ],
       sidebarFooter: GhostButton(
@@ -166,6 +173,153 @@ class _DoctorShellState extends State<DoctorShell> {
               2 => const DoctorPatientsPage(),
               _ => const DoctorAdminPage(),
             },
+    );
+  }
+}
+
+/// Search from anywhere in the doctor's screens: her file number, her mobile,
+/// her name, or a booking reference. One field, results as he types.
+class QuickSearchButton extends StatelessWidget {
+  const QuickSearchButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: 'بحث',
+      icon: const Icon(Icons.search_rounded, color: Pal.ink),
+      onPressed: () => showDialog(context: context, builder: (_) => const _QuickSearchDialog()),
+    );
+  }
+}
+
+class _QuickSearchDialog extends StatefulWidget {
+  const _QuickSearchDialog();
+
+  @override
+  State<_QuickSearchDialog> createState() => _QuickSearchDialogState();
+}
+
+class _QuickSearchDialogState extends State<_QuickSearchDialog> {
+  final _q = TextEditingController();
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  void _open(String name, String phone) {
+    Navigator.pop(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PatientHistoryPage(name: name, phone: phone)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    final raw = _q.text.trim();
+    final digits = normalizePhone(raw);
+    final matches = <PatientRow>[];
+    if (raw.isNotEmpty) {
+      for (final p in repo.patients) {
+        final byFile = p.fileNo != null && raw == '${p.fileNo}';
+        final byPhone = digits.length >= 3 && p.phone.contains(digits);
+        final byName = p.name.contains(raw);
+        if (byFile || byPhone || byName) matches.add(p);
+      }
+    }
+    final bookings = raw.isEmpty
+        ? <Booking>[]
+        : repo.bookings.where((b) => b.ref.toUpperCase().contains(raw.toUpperCase())).take(6).toList();
+
+    return Dialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 560),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.search_rounded, size: 20, color: Pal.green),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('بحث سريع', style: Txt.h3)),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded, size: 20, color: Pal.muted),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _q,
+                autofocus: true,
+                onChanged: (_) => setState(() {}),
+                style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                decoration: InputDecoration(
+                  hintText: 'رقم الملف، الموبايل، الاسم، أو رقم الحجز',
+                  hintStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 13.5, color: Pal.muted),
+                  filled: true,
+                  fillColor: Pal.creamDeep,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: raw.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                        child: Text('اكتب رقم الملف أو الموبايل أو أي جزء من الاسم.',
+                            style: Txt.small, textAlign: TextAlign.center),
+                      )
+                    : (matches.isEmpty && bookings.isEmpty)
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 20),
+                            child: Text('مفيش نتيجة لـ «$raw».', style: Txt.small, textAlign: TextAlign.center),
+                          )
+                        : ListView(
+                            shrinkWrap: true,
+                            children: [
+                              for (final p in matches.take(12))
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: CircleAvatar(
+                                    backgroundColor: Pal.greenSoft,
+                                    child: Text(p.fileNo == null ? '-' : arNum(p.fileNo!),
+                                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 12, color: Pal.green)),
+                                  ),
+                                  title: Text(p.name.isEmpty ? prettyPhone(p.phone) : p.name, style: Txt.h3),
+                                  subtitle: Text('${prettyPhone(p.phone)} - ${arNum(p.visits)} زيارة', style: Txt.tiny),
+                                  trailing: const Icon(Icons.chevron_left_rounded, color: Pal.muted),
+                                  onTap: () => _open(p.name, p.phone),
+                                ),
+                              for (final b in bookings)
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const CircleAvatar(
+                                    backgroundColor: Pal.creamDeep,
+                                    child: Icon(Icons.confirmation_number_outlined, size: 18, color: Pal.green),
+                                  ),
+                                  title: Text('${b.patientName} - ${b.ref}', style: Txt.h3),
+                                  subtitle: Text('${dayLabel(parseDay(b.day))} - ${statusLabel(b.status)}', style: Txt.tiny),
+                                  trailing: const Icon(Icons.chevron_left_rounded, color: Pal.muted),
+                                  onTap: () => _open(b.patientName, b.patientPhone),
+                                ),
+                            ],
+                          ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -445,6 +599,7 @@ class _WhatsAppPreviewPageState extends State<WhatsAppPreviewPage> {
   late final TextEditingController _ctrl = TextEditingController(text: widget.message);
   Uint8List? _png;
   bool _sending = false;
+  bool _printing = false;
 
   @override
   void initState() {
@@ -460,6 +615,30 @@ class _WhatsAppPreviewPageState extends State<WhatsAppPreviewPage> {
     final bytes = await App.repo.ticketPng(b);
     if (!mounted) return;
     setState(() => _png = bytes);
+  }
+
+  /// The same ticket picture, on paper: a small page a printer turns into the
+  /// slip she takes to the desk.
+  Future<void> _print() async {
+    final png = _png;
+    if (png == null) return;
+    setState(() => _printing = true);
+    try {
+      final doc = pw.Document();
+      doc.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat(80 * PdfPageFormat.mm, 116 * PdfPageFormat.mm),
+          build: (ctx) => pw.Padding(
+            padding: const pw.EdgeInsets.all(3 * PdfPageFormat.mm),
+            child: pw.Image(pw.MemoryImage(png), fit: pw.BoxFit.contain),
+          ),
+        ),
+      );
+      final bytes = await doc.save();
+      await Printing.layoutPdf(onLayout: (format) => bytes);
+    } finally {
+      if (mounted) setState(() => _printing = false);
+    }
   }
 
   Future<void> _send() async {
@@ -554,6 +733,14 @@ class _WhatsAppPreviewPageState extends State<WhatsAppPreviewPage> {
             enabled: !_sending,
             onTap: _send,
           ),
+          if (_png != null) ...[
+            const SizedBox(height: 10),
+            GhostButton(
+              label: _printing ? 'جاري التحضير...' : 'طباعة التذكرة',
+              icon: Icons.print_outlined,
+              onTap: _printing ? null : _print,
+            ),
+          ],
           const SizedBox(height: 10),
           GhostButton(
             label: 'نسخ الرسالة',
@@ -933,7 +1120,6 @@ class _DoctorAdminPageState extends State<DoctorAdminPage> {
                   _MiniStat(label: 'اليوم', value: '${arNum(stats['today'])}'),
                   _MiniStat(label: 'طلبات', value: '${arNum(stats['pending'])}'),
                   _MiniStat(label: 'الأسبوع', value: '${arNum(stats['week'])}'),
-                  _MiniStat(label: 'التقييم', value: repo.averageRating == 0 ? '-' : repo.averageRating.toStringAsFixed(1)),
                 ],
               ),
             ],
@@ -993,6 +1179,18 @@ class _DoctorAdminPageState extends State<DoctorAdminPage> {
           title: 'بيانات العيادة',
           subtitle: 'الاسم والعنوان والتليفون والمواعيد',
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ClinicDataAdminPage())),
+        ),
+        _AdminTile(
+          icon: Icons.tv_rounded,
+          title: 'شاشة الاستقبال',
+          subtitle: 'تابلت يعرض الدور الحالي واللي بعده',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReceptionDisplayPage())),
+        ),
+        _AdminTile(
+          icon: Icons.qr_code_2_rounded,
+          title: 'كود الدخول عند الباب',
+          subtitle: 'المريضة تمسحه فتحجز أو تسجل وصولها',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EntranceQrPage())),
         ),
         _AdminTile(
           icon: Icons.payments_outlined,
@@ -2480,7 +2678,7 @@ class StatsPage extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _StatCard(label: 'تقييمات', value: arNum(s.rated), note: 'عدد المرضى اللي قيّموا'),
+                child: _StatCard(label: 'متوسط الانتظار', value: '${arNum(s.avgWaitMin)} د', note: 'من الوصول للدخول'),
               ),
             ],
           ),

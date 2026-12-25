@@ -17,53 +17,6 @@ class _MyVisitsPageState extends State<MyVisitsPage> {
   bool _past = false;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybePromptRating());
-  }
-
-  Future<void> _maybePromptRating() async {
-    final repo = App.repo;
-    final b = await repo.ratingCandidate(repo.activePhone);
-    if (b == null || !mounted) return;
-    await repo.markRatingPrompted(b.id);
-    var stars = 0;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text('كيف كانت زيارتك؟', style: Txt.h3),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('${b.visitTypeName} - ${dayLabel(parseDay(b.day))}', style: Txt.small),
-              const SizedBox(height: 14),
-              StarRow(value: stars, size: 32, onTap: (v) => setSheet(() => stars = v)),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('لاحقاً', style: TextStyle(fontFamily: 'Cairo', color: Pal.muted)),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('إرسال', style: TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w700)),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok == true && stars > 0) {
-      await repo.rateBooking(b, stars);
-      if (!mounted) return;
-      showToast(context, 'شكراً لتقييمك');
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final repo = App.repo;
     final phone = repo.activePhone;

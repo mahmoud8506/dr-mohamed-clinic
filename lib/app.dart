@@ -15,6 +15,10 @@ class App {
   /// Set when the backup reminder was tapped and the backup screen still has
   /// to be opened.
   static bool openBackup = false;
+
+  /// Set when the app was opened from the clinic's entrance code, so the
+  /// arrival screen comes up instead of the home page.
+  static bool openArrival = false;
 }
 
 String waLink(String phone, String text) => 'https://wa.me/$phone?text=${Uri.encodeComponent(text)}';

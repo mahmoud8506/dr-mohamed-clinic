@@ -525,30 +525,6 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-class StarRow extends StatelessWidget {
-  const StarRow({super.key, required this.value, this.onTap, this.size = 26});
-  final int value;
-  final ValueChanged<int>? onTap;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: List.generate(5, (i) {
-        final filled = i < value;
-        final star = Icon(
-          filled ? Icons.star_rounded : Icons.star_border_rounded,
-          size: size,
-          color: filled ? Pal.amber : Pal.line,
-        );
-        if (onTap == null) return star;
-        return InkWell(onTap: () => onTap!(i + 1), child: Padding(padding: const EdgeInsets.all(2), child: star));
-      }),
-    );
-  }
-}
-
 class KeyValueRow extends StatelessWidget {
   const KeyValueRow({super.key, required this.icon, required this.value, this.label, this.onTap});
   final IconData icon;

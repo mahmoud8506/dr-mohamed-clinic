@@ -495,6 +495,7 @@ class ClinicInfo {
     this.phone2 = '01117931025',
     this.hoursText = 'من السبت إلى الأربعاء، من ٣ عصراً إلى ٨ مساءً. الخميس والجمعة مغلقان.',
     this.whatsapp = '01117931025',
+    this.appUrl = 'https://mahmoud8506.github.io/dr-mohamed-clinic/',
   });
 
   String name;
@@ -508,6 +509,9 @@ class ClinicInfo {
   String hoursText;
   String whatsapp;
 
+  /// The address the entrance QR code opens: the web app on her phone.
+  String appUrl;
+
   Map<String, Object?> toJson() => {
         'name': name,
         'doctor': doctor,
@@ -519,6 +523,7 @@ class ClinicInfo {
         'phone2': phone2,
         'hours_text': hoursText,
         'whatsapp': whatsapp,
+        'app_url': appUrl,
       };
 
   factory ClinicInfo.fromJson(Map<String, Object?> j) => ClinicInfo(
@@ -532,6 +537,7 @@ class ClinicInfo {
         phone2: (j['phone2'] ?? '') as String,
         hoursText: (j['hours_text'] ?? '') as String,
         whatsapp: (j['whatsapp'] ?? '') as String,
+        appUrl: (j['app_url'] ?? 'https://mahmoud8506.github.io/dr-mohamed-clinic/') as String,
       );
 }
 

@@ -8,6 +8,7 @@ import 'models.dart';
 import 'notifications.dart';
 import 'repo.dart';
 import 'theme.dart';
+import 'ui/arrival.dart';
 import 'ui/backup.dart';
 import 'ui/booking.dart';
 import 'ui/common.dart';
@@ -19,6 +20,14 @@ import 'ui/visits.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   App.repo = AppRepo();
+  // The code on the clinic door opens the app with ?arrive=1, so she lands on
+  // «تسجيل الوصول» instead of the home page.
+  try {
+    final q = Uri.base.queryParameters;
+    if (q.containsKey('arrive') || q.containsKey('checkin')) App.openArrival = true;
+  } catch (_) {
+    // A platform without a URL: nothing to read, nothing to do.
+  }
   // Start loading, but never hold the first frame on it: the shell shows a
   // spinner (or the start-up error) while the database opens.
   ClinicNotifications.onOpen = () => App.tab.value = 1;
@@ -121,7 +130,17 @@ class _RootPageState extends State<RootPage> {
             },
           );
         }
-        if (App.repo.patient != null || _guest) return const PatientShell();
+        if (App.repo.patient != null || _guest) {
+          if (App.openArrival) {
+            App.openArrival = false;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              final nav = App.navKey.currentState;
+              if (nav == null) return;
+              nav.push(MaterialPageRoute(builder: (_) => const ArrivalPage()));
+            });
+          }
+          return const PatientShell();
+        }
         return LoginPage(onGuest: () => setState(() => _guest = true));
       },
     );

@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app.dart';
 import '../models.dart';
 import '../theme.dart';
+import 'arrival.dart';
 import 'common.dart';
 
 class PatientHomePage extends StatelessWidget {
@@ -137,6 +138,11 @@ class PatientHomePage extends StatelessWidget {
           final wide = cc.maxWidth >= 700;
           final cards = [
             _QuickCard(icon: Icons.event_note_outlined, title: 'مواعيدي', body: 'كل حجوزاتك وحالتها', onTap: onVisits),
+            _QuickCard(
+                icon: Icons.how_to_reg_outlined,
+                title: 'وصلت العيادة',
+                body: 'سجلي وصولك وشوفي دورك',
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ArrivalPage()))),
             if (c.phone1.trim().isNotEmpty)
               _QuickCard(
                   icon: Icons.call_outlined,

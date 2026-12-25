@@ -67,6 +67,16 @@ class _RevenuePageState extends State<RevenuePage> {
       byTypeCount[b.visitTypeName] = (byTypeCount[b.visitTypeName] ?? 0) + 1;
     }
 
+    // This month against the one before it, always - whatever range is on
+    // screen above, so the doctor sees the trend without picking dates.
+    final now = DateTime.now();
+    final thisMonth = repo.revenueBetween(dayKey(DateTime(now.year, now.month, 1)), dayKey(DateTime(now.year, now.month + 1, 0)));
+    final lastMonth = repo.revenueBetween(dayKey(DateTime(now.year, now.month - 1, 1)), dayKey(DateTime(now.year, now.month, 0)));
+    final thisTotal = thisMonth.fold<int>(0, (s, b) => s + b.total);
+    final lastTotal = lastMonth.fold<int>(0, (s, b) => s + b.total);
+    final diff = thisTotal - lastTotal;
+    final pct = lastTotal == 0 ? null : (diff * 100 / lastTotal).round();
+
     return ScreenFrame(
       title: 'إيراد العيادة',
       subtitle: '${dayLabel(_from)} - ${dayLabel(_to)}',
@@ -74,6 +84,86 @@ class _RevenuePageState extends State<RevenuePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          CardBox(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.trending_up_rounded, size: 18, color: Pal.green),
+                    const SizedBox(width: 8),
+                    Text('مقارنة الشهرين', style: Txt.h3),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${monthAr[now.month - 1]} (الشهر الحالي)', style: Txt.tiny),
+                          const SizedBox(height: 2),
+                          Text('${arNum(thisTotal)} ج.م',
+                              style: const TextStyle(
+                                  fontFamily: 'Cairo', fontSize: 20, fontWeight: FontWeight.w700, color: Pal.green)),
+                          Text('${arNum(thisMonth.length)} زيارة', style: Txt.tiny),
+                        ],
+                      ),
+                    ),
+                    Container(width: 1, height: 46, color: Pal.line),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${monthAr[now.month == 1 ? 11 : now.month - 2]} (الشهر اللي فات)', style: Txt.tiny),
+                          const SizedBox(height: 2),
+                          Text('${arNum(lastTotal)} ج.م',
+                              style: const TextStyle(
+                                  fontFamily: 'Cairo', fontSize: 20, fontWeight: FontWeight.w700, color: Pal.ink)),
+                          Text('${arNum(lastMonth.length)} زيارة', style: Txt.tiny),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: diff >= 0 ? Pal.greenSoft : Pal.redSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(diff >= 0 ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
+                          size: 16, color: diff >= 0 ? Pal.green : Pal.red),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          lastTotal == 0 && thisTotal == 0
+                              ? 'مفيش إيراد مسجل في الشهرين'
+                              : pct == null
+                                  ? 'أول شهر فيه إيراد مسجل'
+                                  : diff == 0
+                                      ? 'زي الشهر اللي فات بالظبط'
+                                      : '${diff >= 0 ? 'زيادة' : 'نقص'} ${arNum(diff.abs())} ج.م (${arNum(pct.abs())}%) عن الشهر اللي فات',
+                          style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: diff >= 0 ? Pal.green : Pal.red),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(

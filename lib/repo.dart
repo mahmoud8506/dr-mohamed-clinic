@@ -60,7 +60,6 @@ class LogRow {
         'completed' => 'تمت الزيارة',
         'edited' => 'تعديل الزيارة',
         'note' => 'ملاحظة طبيب',
-        'rated' => 'تقييم',
         'walkin' => 'حجز سريع',
         'queue' => 'تغيير الدور',
         _ => action,
@@ -76,7 +75,6 @@ class ClinicStats {
     required this.avgWaitMin,
     required this.busiest,
     required this.completed,
-    required this.rated,
   });
   final int noShowRate;
   final int noShows;
@@ -84,7 +82,6 @@ class ClinicStats {
   final int avgWaitMin;
   final List<MapEntry<int, int>> busiest;
   final int completed;
-  final int rated;
 }
 
 class AppRepo extends ChangeNotifier {
@@ -844,7 +841,6 @@ class AppRepo extends ChangeNotifier {
       avgWaitMin: avgWait,
       busiest: hours.take(4).map((e) => MapEntry(e.key, e.value)).toList(),
       completed: bookings.where((b) => b.status == stCompleted).length,
-      rated: bookings.where((b) => b.rating > 0).length,
     );
   }
 
@@ -1542,46 +1538,10 @@ class AppRepo extends ChangeNotifier {
       bookingId: b.id,
       kind: 'info',
       title: 'شكراً لزيارتك',
-      body: 'نتمنى أن تكون الزيارة مفيدة. يمكنك تقييم الزيارة من صفحة مواعيدي.',
+      body: 'نتمنى أن تكون الزيارة مفيدة. لو في أي استفسار كلمينا على ${clinic.phone1}.',
     );
     await _reloadBookings();
     await _log(b, 'completed');
-  }
-
-  /// A finished visit that has not been rated and has not been asked about
-  /// yet, so the rating shows up as its own prompt instead of on the card.
-  Future<Booking?> ratingCandidate(String phone) async {
-    if (phone.isEmpty) return null;
-    final asked = (await _getSetting('rate_prompted') ?? '')
-        .split(',')
-        .where((e) => e.isNotEmpty)
-        .toSet();
-    for (final b in bookings) {
-      if (b.patientPhone == phone && b.status == stCompleted && b.rating == 0 && !asked.contains(b.id)) {
-        return b;
-      }
-    }
-    return null;
-  }
-
-  Future<void> markRatingPrompted(String bookingId) async {
-    final asked = (await _getSetting('rate_prompted') ?? '')
-        .split(',')
-        .where((e) => e.isNotEmpty)
-        .toList();
-    if (!asked.contains(bookingId)) asked.add(bookingId);
-    await _setSetting('rate_prompted', asked.join(','));
-  }
-
-  Future<void> rateBooking(Booking b, int stars) async {
-    await _db.update(
-      'bookings',
-      {'rating': stars, 'updated_at': nowIso()},
-      where: 'id = ?',
-      whereArgs: [b.id],
-    );
-    await _reloadBookings();
-    await _log(b, 'rated', detail: '$stars');
   }
 
   // ----------------------------------------------------------- notifications
@@ -1855,13 +1815,6 @@ class AppRepo extends ChangeNotifier {
         .where((b) => b.day == today && (b.status == stAccepted || b.status == stCompleted || b.status == stArrived || b.status == stInRoom))
         .fold<int>(0, (sum, b) => sum + (b.price ?? 0));
     return {'today': todays, 'pending': pending, 'week': week, 'income': income};
-  }
-
-  double get averageRating {
-    final rated = bookings.where((b) => b.rating > 0).toList();
-    if (rated.isEmpty) return 0;
-    final sum = rated.fold<int>(0, (a, b) => a + b.rating);
-    return sum / rated.length;
   }
 
   String whatsappMessage(Booking b, ClinicInfo c) {
