@@ -52,7 +52,8 @@ class _DoctorLoginPageState extends State<DoctorLoginPage> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) {
-      setState(() => _error = 'كلمة المرور غير صحيحة');
+      final said = App.repo.loginError;
+      setState(() => _error = said.isEmpty ? 'كلمة المرور غير صحيحة' : said);
       return;
     }
     // The login page is a pushed route: pop back to the root so the doctor

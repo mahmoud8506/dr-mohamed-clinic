@@ -1763,7 +1763,69 @@ class AppRepo extends ChangeNotifier {
 
   /// Sign in to the clinic side: the clinic password is the doctor's own
   /// entry, and a staff username/password gives that person's role.
+  /// The last thing the login screen should say, when the answer came from the
+  /// server rather than from a hash on this device.
+  String loginError = '';
+
+  /// The staff login checked by the server, the way the clinic's web page does
+  /// it. Null means the password is right; 'offline' means the server could not
+  /// be reached; anything else is the line to show.
+  /// The role the server gave, so a secretary signing in on the web gets her
+  /// own screens and not the doctor's.
+  String onlineRole = 'doctor';
+
+  Future<String?> staffLoginOnline({required String username, required String password}) async {
+    if (syncUrl.isEmpty) return 'offline';
+    try {
+      final res = await http
+          .post(
+            Uri.parse(_endpoint('staff-login')),
+            headers: {'content-type': 'application/json'},
+            body: jsonEncode({'username': username.trim(), 'password': password}),
+          )
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode == 200) {
+        final ok = res.body.isEmpty ? <String, Object?>{} : (jsonDecode(res.body) as Map<String, Object?>);
+        onlineRole = (ok['role'] ?? 'doctor') == 'secretary' ? 'secretary' : 'doctor';
+        return null;
+      }
+      final body = res.body.isEmpty ? <String, Object?>{} : (jsonDecode(res.body) as Map<String, Object?>);
+      if (res.statusCode == 401) return 'كلمة المرور غير صحيحة';
+      if (res.statusCode == 403) return '${body['error'] ?? 'الحساب ده متوقف'}';
+      return 'تعذر التحقق من السيرفر (${res.statusCode})';
+    } catch (_) {
+      return 'offline';
+    }
+  }
+
   Future<bool> loginDoctor(String pass, {String username = ''}) async {
+    loginError = '';
+    // A browser has no offline copy worth trusting: its database was seeded
+    // with the default password a minute ago and knows nothing of the clinic.
+    // So the web login is the server's answer, exactly like the clinic's own
+    // web page - and only falls back to a local hash when the server cannot be
+    // reached and that hash is not the seeded default.
+    if (kIsWeb) {
+      final online = await staffLoginOnline(username: username, password: pass);
+      if (online == null) {
+        doctorIn = true;
+        staffRole = onlineRole;
+        signedOut = false;
+        await _setSetting('doctor_session', onlineRole);
+        notifyListeners();
+        return true;
+      }
+      if (online != 'offline') {
+        loginError = online;
+        return false;
+      }
+      final local = await _getSetting('doctor_pass');
+      if (local == null || local.isEmpty || local == Db.hashPass('1234')) {
+        loginError = 'محتاج نت للتحقق من كلمة المرور أول مرة على المتصفح.';
+        return false;
+      }
+    }
+
     final stored = await _getSetting('doctor_pass');
     final user = username.trim().toLowerCase();
     if (user.isEmpty) {
@@ -1775,12 +1837,19 @@ class AppRepo extends ChangeNotifier {
         notifyListeners();
         return true;
       }
+      loginError = 'كلمة المرور غير صحيحة';
       return false;
     }
     final match = staff.where((s) => s.username.toLowerCase() == user).toList();
-    if (match.isEmpty) return false;
+    if (match.isEmpty) {
+      loginError = 'كلمة المرور غير صحيحة';
+      return false;
+    }
     final person = match.first;
-    if (person.passHash != Db.hashPass(pass)) return false;
+    if (person.passHash != Db.hashPass(pass)) {
+      loginError = 'كلمة المرور غير صحيحة';
+      return false;
+    }
     doctorIn = true;
     staffRole = person.role == 'doctor' ? 'doctor' : 'secretary';
     signedOut = false;
@@ -2311,7 +2380,12 @@ class AppRepo extends ChangeNotifier {
       // ---- pull, in pages: from the last answer, or from what this device
       // already holds. A fresh device walks the whole database page by page
       // instead of asking for it in one reply.
-      final since = syncLastAt.isNotEmpty ? syncLastAt : await _localNewest();
+      // A device that holds no data of its own has nothing to protect and
+      // everything to learn: it asks from the beginning, so the clinic's real
+      // settings and password actually arrive. A device that already has data
+      // keeps asking only for what changed since its newest row.
+      final fresh = (await _db.query('patients', limit: 1)).isEmpty;
+      final since = syncLastAt.isNotEmpty ? syncLastAt : (fresh ? '' : await _localNewest());
       String? cursor;
       var mark = '';
       var pages = 0;
