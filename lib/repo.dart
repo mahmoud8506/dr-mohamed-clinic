@@ -107,6 +107,17 @@ class AppRepo extends ChangeNotifier {
   String backupTime = '21:00';
 
   bool get isSecretary => doctorIn && staffRole == 'secretary';
+
+  /// What a secretary may see, decided here and nowhere else.
+  ///
+  /// A secretary runs the desk: arrivals, the queue, times, contact details
+  /// and the state of every booking. She does not see a price, a total in
+  /// money, a medical note or a patient's login. Screens ask these getters
+  /// instead of testing the role themselves, so a new screen cannot quietly
+  /// hand her a figure or a password.
+  bool get canSeeMoney => !isSecretary;
+  bool get canSeeMedicalNotes => !isSecretary;
+  bool get canSeePatientLogin => !isSecretary;
   bool ready = false;
 
   /// Set when start-up failed, so the shell can say so instead of spinning.

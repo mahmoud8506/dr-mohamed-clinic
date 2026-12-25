@@ -942,23 +942,27 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: CardBox(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('المتوقع', style: Txt.tiny),
-                    const SizedBox(height: 4),
-                    Text(noPrice == counted.length && counted.isNotEmpty ? 'لم تُحدَّد' : '${arNum(income)} ج.م',
-                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
-                    if (noPrice > 0 && noPrice < counted.length)
-                      Text('+ ${arNum(noPrice)} بدون سعر', style: Txt.tiny),
-                  ],
+            // The day's money belongs to the doctor. A secretary sees the
+            // count and the queue, never a figure in pounds.
+            if (repo.canSeeMoney) ...[
+              const SizedBox(width: 10),
+              Expanded(
+                child: CardBox(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('المتوقع', style: Txt.tiny),
+                      const SizedBox(height: 4),
+                      Text(noPrice == counted.length && counted.isNotEmpty ? 'لم تُحدَّد' : '${arNum(income)} ج.م',
+                          style: const TextStyle(fontFamily: 'Cairo', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
+                      if (noPrice > 0 && noPrice < counted.length)
+                        Text('+ ${arNum(noPrice)} بدون سعر', style: Txt.tiny),
+                    ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
         Builder(builder: (_) {
@@ -1131,7 +1135,10 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                       const PopupMenuItem(value: 'arrived', child: Text('وصلت العيادة', style: TextStyle(fontFamily: 'Cairo'))),
                       const PopupMenuItem(value: 'inroom', child: Text('في حجرة الكشف', style: TextStyle(fontFamily: 'Cairo'))),
                       const PopupMenuItem(value: 'done', child: Text('تمت الزيارة', style: TextStyle(fontFamily: 'Cairo'))),
-                      const PopupMenuItem(value: 'edit', child: Text('تعديل الزيارة والسعر', style: TextStyle(fontFamily: 'Cairo'))),
+                      // Price and doctor note live in the doctor's sheet. She
+                      // still moves a booking with «تأجيل الموعد» below.
+                      if (repo.canSeeMoney)
+                        const PopupMenuItem(value: 'edit', child: Text('تعديل الزيارة والسعر', style: TextStyle(fontFamily: 'Cairo'))),
                       const PopupMenuItem(value: 'move', child: Text('تأجيل الموعد', style: TextStyle(fontFamily: 'Cairo'))),
                       // Her place in the queue is his to set once she is in.
                       if (b.status == stArrived && repo.timeHasCome(b)) ...[
@@ -2162,7 +2169,8 @@ class PatientHistoryPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _PatientLoginCard(phone: phone, name: name),
+          // Her password is the doctor's to see and send, not the desk's.
+          if (repo.canSeePatientLogin) _PatientLoginCard(phone: phone, name: name),
           Row(
             children: [
               Expanded(
@@ -2180,24 +2188,28 @@ class PatientHistoryPage extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: CardBox(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('إجمالي الزيارات المسجلة', style: Txt.tiny),
-                      const SizedBox(height: 4),
-                      Text(noPrice == done.length && done.isNotEmpty ? 'لم تُحدَّد' : '${arNum(total)} ج.م',
-                          style: const TextStyle(
-                              fontFamily: 'Cairo', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
-                      if (noPrice > 0 && noPrice < done.length)
-                        Text('+ ${arNum(noPrice)} بدون سعر', style: Txt.tiny),
-                    ],
+              // No total in money for the desk: what she needs from this file
+              // is who the patient is, when she came and what state it is in.
+              if (repo.canSeeMoney) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: CardBox(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('إجمالي الزيارات المسجلة', style: Txt.tiny),
+                        const SizedBox(height: 4),
+                        Text(noPrice == done.length && done.isNotEmpty ? 'لم تُحدَّد' : '${arNum(total)} ج.م',
+                            style: const TextStyle(
+                                fontFamily: 'Cairo', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
+                        if (noPrice > 0 && noPrice < done.length)
+                          Text('+ ${arNum(noPrice)} بدون سعر', style: Txt.tiny),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
           const SizedBox(height: 16),
@@ -2225,13 +2237,14 @@ class PatientHistoryPage extends StatelessWidget {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(priceLabel(b.price),
-                            style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: b.price == null ? Pal.muted : Pal.green)),
-                        const SizedBox(height: 4),
+                        if (repo.canSeeMoney)
+                          Text(priceLabel(b.price),
+                              style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: b.price == null ? Pal.muted : Pal.green)),
+                        if (repo.canSeeMoney) const SizedBox(height: 4),
                         StatusChip(status: b.status, small: true),
                       ],
                     ),
@@ -3182,7 +3195,7 @@ class _StaffAdminPageState extends State<StaffAdminPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('السكرتيرة بتشوف «أجندة اليوم» بس: تسجل وصول المريضة وتتم الزيارة، ومش بتشوف الأسعار ولا الإعدادات.',
+          Text('السكرتيرة بتشوف «أجندة اليوم» بس: تسجل وصول المريضة وتتم الزيارة، وتفتح ملفها لتعرف مواعيدها ورقمها، من غير أسعار ولا إجماليات ولا بيانات دخول ولا ملاحظات طبيب.',
               style: Txt.small),
           const SizedBox(height: 14),
           for (final s in repo.staff) ...[
