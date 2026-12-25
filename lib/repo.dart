@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'backup_io.dart' if (dart.library.html) 'backup_web.dart' as backup;
+
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -43,6 +45,11 @@ class AppRepo extends ChangeNotifier {
   /// 'doctor' or 'secretary' once someone signed in to the clinic side.
   String staffRole = 'doctor';
   List<StaffUser> staff = [];
+
+  /// Backup preference: 'off', 'daily', 'weekly' or 'monthly', plus the time he
+  /// picked. Off by default - never a schedule he did not set.
+  String backupFreq = 'off';
+  String backupTime = '21:00';
 
   bool get isSecretary => doctorIn && staffRole == 'secretary';
   bool ready = false;
@@ -107,6 +114,16 @@ class AppRepo extends ChangeNotifier {
   }
 
   Future<void> _loadSettings() async {
+    final bk = await _getSetting('backup');
+    if (bk != null && bk.isNotEmpty) {
+      try {
+        final m = Map<String, Object?>.from(jsonDecode(bk) as Map);
+        backupFreq = (m['freq'] ?? 'off') as String;
+        backupTime = (m['time'] ?? '21:00') as String;
+      } catch (e) {
+        debugPrint('backup setting unreadable: $e');
+      }
+    }
     final st = await _getSetting('staff');
     if (st != null && st.isNotEmpty) {
       try {
@@ -921,6 +938,17 @@ class AppRepo extends ChangeNotifier {
   }
 
   String hashPassword(String pass) => Db.hashPass(pass);
+
+  Future<void> saveBackup(String freq, String time) async {
+    backupFreq = freq;
+    backupTime = time;
+    await _setSetting('backup', jsonEncode({'freq': freq, 'time': time}));
+    notifyListeners();
+  }
+
+  /// A copy of the database file to send off the phone, or null in a browser
+  /// where there is no such file.
+  Future<String?> backupFile() => backup.copyDatabaseFile(Db.dbName);
 
   Future<void> saveStaff(List<StaffUser> list) async {
     staff = list;

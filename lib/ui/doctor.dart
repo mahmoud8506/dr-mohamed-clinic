@@ -7,6 +7,7 @@ import '../models.dart';
 import '../theme.dart';
 import 'booking.dart';
 import 'common.dart';
+import 'backup.dart';
 import 'revenue.dart';
 import 'visits.dart';
 
@@ -716,6 +717,12 @@ class _DoctorAdminPageState extends State<DoctorAdminPage> {
           title: 'حسابات الفريق',
           subtitle: 'الطبيب والسكرتيرة - يوزر وباسورد',
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffAdminPage())),
+        ),
+        _AdminTile(
+          icon: Icons.backup_outlined,
+          title: 'النسخ الاحتياطي',
+          subtitle: 'نسخة من البيانات بره التطبيق',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupPage())),
         ),
         _AdminTile(
           icon: Icons.lock_outline_rounded,

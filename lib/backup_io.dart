@@ -1,0 +1,16 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
+
+/// Phone: copy the database file somewhere the share sheet can reach.
+Future<String?> copyDatabaseFile(String dbName) async {
+  final dir = await getDatabasesPath();
+  final src = File(p.join(dir, dbName));
+  if (!await src.exists()) return null;
+  final stamp = DateTime.now().toIso8601String().substring(0, 10).replaceAll('-', '');
+  final out = p.join((await getTemporaryDirectory()).path, 'clinic-backup-$stamp.db');
+  await src.copy(out);
+  return out;
+}
