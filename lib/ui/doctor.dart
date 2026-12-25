@@ -831,11 +831,7 @@ String _queuePlace(Booking b) {
 }
 
 /// Her place in the queue as a number, for the round badge on the card.
-int? _queueNumber(Booking b) {
-  final q = App.repo.queueOn(b.day);
-  final i = q.indexWhere((x) => x.id == b.id);
-  return i < 0 ? null : i + 1;
-}
+int? _queueNumber(Booking b) => App.repo.queueIndexOn(b.day)[b.id];
 
 class DoctorAgendaPage extends StatefulWidget {
   const DoctorAgendaPage({super.key});

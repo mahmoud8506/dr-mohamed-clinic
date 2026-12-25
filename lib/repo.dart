@@ -599,6 +599,14 @@ class AppRepo extends ChangeNotifier {
 
   /// One row per phone number the clinic has seen, newest name wins.
   List<PatientRow> get patients {
+    final cached = _patientsCache;
+    if (cached != null) return cached;
+    final list = _computePatients();
+    _patientsCache = list;
+    return list;
+  }
+
+  List<PatientRow> _computePatients() {
     final byPhone = <String, PatientRow>{};
     for (final b in bookings) {
       final key = b.patientPhone;
@@ -635,6 +643,14 @@ class AppRepo extends ChangeNotifier {
   }
 
   List<Booking> bookingsOn(String day) {
+    final cached = _dayCache[day];
+    if (cached != null) return cached;
+    final list = _computeBookingsOn(day);
+    _dayCache[day] = list;
+    return list;
+  }
+
+  List<Booking> _computeBookingsOn(String day) {
     final list = bookings
         .where((b) => b.day == day && (b.status == stAccepted || b.status == stPending || b.status == stCompleted || b.status == stArrived || b.status == stInRoom))
         .toList();
@@ -1790,6 +1806,9 @@ class AppRepo extends ChangeNotifier {
   String syncPushedAt = '';
   String syncError = '';
   DateTime? syncDoneAt;
+  /// How long the last full round took on this device, in milliseconds - a
+  /// number he can read on the sync screen instead of a guess.
+  int syncDurationMs = 0;
   bool syncing = false;
   Timer? _syncTimer;
   Timer? _syncPeriodic;
@@ -1810,10 +1829,36 @@ class AppRepo extends ChangeNotifier {
   /// Every write ends in notifyListeners, so this is the one place that knows
   /// something changed: the push is scheduled a couple of seconds later, off
   /// the tap, never in front of it.
+  /// Anything a screen asks for repeatedly is computed once per change, not
+  /// once per frame: the day's list, the queue numbers, the patient rows.
+  final Map<String, List<Booking>> _dayCache = {};
+  final Map<String, Map<String, int>> _queueIndexCache = {};
+  List<PatientRow>? _patientsCache;
+
+  void _dropCaches() {
+    _dayCache.clear();
+    _queueIndexCache.clear();
+    _patientsCache = null;
+  }
+
   @override
   void notifyListeners() {
+    _dropCaches();
     super.notifyListeners();
     if (!_applyingRemote) _scheduleSync();
+  }
+
+  /// Her place in the queue on a day, as a number, built once for the list.
+  Map<String, int> queueIndexOn(String day) {
+    final cached = _queueIndexCache[day];
+    if (cached != null) return cached;
+    final list = queueOn(day);
+    final index = <String, int>{};
+    for (var i = 0; i < list.length; i++) {
+      index[list[i].id] = i + 1;
+    }
+    _queueIndexCache[day] = index;
+    return index;
   }
 
   /// A burst of writes becomes one push: the timer restarts on every change,
@@ -1990,6 +2035,7 @@ class AppRepo extends ChangeNotifier {
     syncing = true;
     syncError = '';
     if (!silent) notifyListeners();
+    final startedAt = DateTime.now();
     try {
       final outgoing = await _collectLocalChanges();
 
@@ -2071,6 +2117,7 @@ class AppRepo extends ChangeNotifier {
         await _setSetting('sync_last_at', syncLastAt);
       }
       syncDoneAt = DateTime.now();
+      syncDurationMs = syncDoneAt!.difference(startedAt).inMilliseconds;
       syncError = '';
       return null;
     } on TimeoutException {

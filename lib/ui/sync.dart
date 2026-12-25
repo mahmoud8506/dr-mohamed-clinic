@@ -78,7 +78,9 @@ class _SyncPageState extends State<SyncPage> {
     if (at == null) return 'لسه ما اتعملتش على الجهاز ده';
     final h = at.hour.toString().padLeft(2, '0');
     final m = at.minute.toString().padLeft(2, '0');
-    return 'آخر مزامنة ${arNum(at.day)}/${arNum(at.month)} الساعة $h:$m';
+    final ms = App.repo.syncDurationMs;
+    final took = ms == 0 ? '' : ' - استغرقت ${(ms / 1000).toStringAsFixed(1)} ث';
+    return 'آخر مزامنة ${arNum(at.day)}/${arNum(at.month)} الساعة $h:$m$took';
   }
 
   @override
