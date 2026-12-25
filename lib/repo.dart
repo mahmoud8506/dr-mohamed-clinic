@@ -1815,6 +1815,11 @@ class AppRepo extends ChangeNotifier {
   bool _syncQueued = false;
   bool _applyingRemote = false;
 
+  /// Ticks when the sync status changes (started, finished, failed). The sync
+  /// screen listens to this instead of the repository, so a round finishing
+  /// never rebuilds the clinic screens.
+  final ValueNotifier<int> syncTick = ValueNotifier<int>(0);
+
   /// This device's own token from the clinic server, kept on the device only.
   /// There is no clinic-wide key anywhere in the app: a token can be revoked
   /// on its own, and a stolen phone cannot open the clinic's database.
@@ -2034,7 +2039,7 @@ class AppRepo extends ChangeNotifier {
     if (!syncEnabled) return 'الجهاز مش متفعّل للمزامنة - اكتب كلمة سر المزامنة';
     syncing = true;
     syncError = '';
-    if (!silent) notifyListeners();
+    syncTick.value++;
     final startedAt = DateTime.now();
     try {
       final outgoing = await _collectLocalChanges();
@@ -2131,9 +2136,7 @@ class AppRepo extends ChangeNotifier {
       return syncError;
     } finally {
       syncing = false;
-      _applyingRemote = true;
-      notifyListeners();
-      _applyingRemote = false;
+      syncTick.value++;
       if (_syncQueued) {
         _syncQueued = false;
         Timer(const Duration(seconds: 1), () => syncNow(silent: true));
@@ -2264,6 +2267,11 @@ class AppRepo extends ChangeNotifier {
         await _loadLogins();
         await _loadNotifications();
         await _loadSettings();
+        // Only real data from the server rebuilds the screens - a sync that
+        // changes nothing leaves every page exactly as it is.
+        _applyingRemote = false;
+        notifyListeners();
+        _applyingRemote = true;
       }
     } finally {
       _applyingRemote = false;

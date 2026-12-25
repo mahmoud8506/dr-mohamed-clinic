@@ -435,7 +435,7 @@ class DoctorRequestsPage extends StatelessWidget {
           const EmptyState(icon: Icons.inbox_outlined, title: 'لا توجد طلبات جديدة', body: 'كل الطلبات تمت معالجتها')
         else
           for (final b in requests) ...[
-            _RequestCard(booking: b),
+            _RequestCard(key: ValueKey('req-${b.id}'), booking: b),
             const SizedBox(height: 12),
           ],
         if (waits.isNotEmpty) ...[
@@ -443,7 +443,7 @@ class DoctorRequestsPage extends StatelessWidget {
           Text('قائمة الانتظار', style: Txt.h3),
           const SizedBox(height: 10),
           for (final b in waits) ...[
-            _RequestCard(booking: b, waitlist: true),
+            _RequestCard(key: ValueKey('wait-${b.id}'), booking: b, waitlist: true),
             const SizedBox(height: 12),
           ],
         ],
@@ -453,7 +453,7 @@ class DoctorRequestsPage extends StatelessWidget {
 }
 
 class _RequestCard extends StatelessWidget {
-  const _RequestCard({required this.booking, this.waitlist = false});
+  const _RequestCard({super.key, required this.booking, this.waitlist = false});
   final Booking booking;
   final bool waitlist;
 
@@ -995,6 +995,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
         else
           for (final b in list) ...[
             CardBox(
+              key: ValueKey('agenda-${b.id}'),
               padding: const EdgeInsets.all(14),
               child: Row(
                 children: [

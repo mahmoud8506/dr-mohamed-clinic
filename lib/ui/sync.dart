@@ -92,7 +92,9 @@ class _SyncPageState extends State<SyncPage> {
       onBack: () => Navigator.pop(context),
       maxWidth: 680,
       child: AnimatedBuilder(
-        animation: repo,
+        // The sync status has its own notifier: a round starting or finishing
+        // refreshes this screen only, never the clinic pages behind it.
+        animation: Listenable.merge([repo.syncTick, repo]),
         builder: (context, _) {
           final linked = repo.syncEnabled;
           return Column(
