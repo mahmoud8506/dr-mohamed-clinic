@@ -299,6 +299,37 @@ class _CircleIcon extends StatelessWidget {
   }
 }
 
+/// Leaving guest browsing from anywhere she can see it: the shell header and
+/// the booking screens. Same shape as the staff logout - one confirmation,
+/// then the login screen - so the two behave alike.
+class GuestLogoutButton extends StatelessWidget {
+  const GuestLogoutButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // A signed-in patient leaves from «حسابي»; this is the guest's way out.
+    if (App.repo.patient != null) return const SizedBox.shrink();
+    return IconButton(
+      tooltip: 'تسجيل الخروج',
+      icon: const Icon(Icons.logout_rounded, color: Pal.red),
+      onPressed: () async {
+        final ok = await confirmDialog(
+          context,
+          title: 'تسجيل الخروج',
+          body: 'سيتم الخروج من وضع الزائرة والرجوع لصفحة الدخول. أي حجز لسه ما اتأكدش مش هيتأثر.',
+          yes: 'خروج',
+          no: 'رجوع',
+        );
+        if (!ok) return;
+        // The pushed booking screens sit above the root, so leaving guest mode
+        // alone would leave them on top of the login page.
+        Navigator.popUntil(context, (r) => r.isFirst);
+        await App.repo.leaveGuest();
+      },
+    );
+  }
+}
+
 class BellButton extends StatelessWidget {
   const BellButton({super.key, required this.badge, required this.onTap});
   final int badge;

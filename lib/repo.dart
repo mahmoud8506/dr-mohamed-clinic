@@ -1734,6 +1734,19 @@ class AppRepo extends ChangeNotifier {
     ]);
   }
 
+  /// Leaving guest browsing: back to the login screen, and the phone she may
+  /// have typed as a guest does not stay behind on the device. The guest is not
+  /// a session, so there is nothing to keep - only to forget.
+  Future<void> leaveGuest() async {
+    signedOut = true;
+    guestPhone = '';
+    notifyListeners();
+    await Future.any<void>([
+      _setSetting('guest_phone', ''),
+      Future<void>.delayed(const Duration(milliseconds: 250)),
+    ]);
+  }
+
   Future<bool> _isDefaultDoctorPass() async {
     final stored = await _getSetting('doctor_pass');
     return stored == Db.hashPass('1234');

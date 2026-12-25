@@ -202,6 +202,7 @@ class PatientShell extends StatelessWidget {
           onTap: (i) => App.tab.value = i,
           title: titles[index],
           actions: [
+            const GuestLogoutButton(),
             BellButton(
               badge: unread,
               onTap: () async {

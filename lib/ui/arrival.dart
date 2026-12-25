@@ -89,6 +89,7 @@ class _ArrivalPageState extends State<ArrivalPage> {
     final b = _done;
     return ScreenFrame(
       title: 'تسجيل الوصول',
+      trailing: const GuestLogoutButton(),
       subtitle: 'قولي لنا وصلتي، ونحدد لك دورك',
       onBack: () => Navigator.pop(context),
       maxWidth: 620,

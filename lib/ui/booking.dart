@@ -23,6 +23,7 @@ class _VisitTypePageState extends State<VisitTypePage> {
 
     return ScreenFrame(
       title: 'نوع الزيارة',
+      trailing: const GuestLogoutButton(),
       subtitle: 'اختر نوع الزيارة المناسب',
       onBack: () => Navigator.pop(context),
       child: Column(
@@ -115,6 +116,7 @@ class _DayTimePageState extends State<DayTimePage> {
 
     return ScreenFrame(
       title: isReschedule ? 'تعديل الموعد' : 'اليوم والوقت',
+      trailing: const GuestLogoutButton(),
       subtitle: '${widget.type.name} - ${arNum(widget.type.durationMin)} دقيقة',
       onBack: () => Navigator.pop(context),
       child: LayoutBuilder(builder: (context, c) {
@@ -466,6 +468,7 @@ class _DetailsPageState extends State<DetailsPage> {
     final repo = App.repo;
     return ScreenFrame(
       title: 'بيانات الحجز',
+      trailing: const GuestLogoutButton(),
       subtitle: '${widget.type.name} - ${dayLabel(parseDay(widget.day))} - ${timeLabel(widget.time)}',
       onBack: () => Navigator.pop(context),
       maxWidth: 720,
@@ -515,6 +518,7 @@ class BookingDonePage extends StatelessWidget {
   Widget build(BuildContext context) {
     return ScreenFrame(
       title: 'تأكيد الحجز',
+      trailing: const GuestLogoutButton(),
       onBack: () => Navigator.popUntil(context, (r) => r.isFirst),
       maxWidth: 640,
       child: Column(
