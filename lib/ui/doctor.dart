@@ -521,7 +521,15 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(b.patientName, style: Txt.h3),
+                        InkWell(
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => PatientHistoryPage(name: b.patientName, phone: b.patientPhone),
+                            ),
+                          ),
+                          child: Text(b.patientName, style: Txt.h3),
+                        ),
                         Text('${b.visitTypeName} - ${prettyPhone(b.patientPhone)}', style: Txt.tiny),
                       ],
                     ),
@@ -1267,6 +1275,117 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// Every visit of one patient, newest first, each with its price.
+class PatientHistoryPage extends StatelessWidget {
+  const PatientHistoryPage({super.key, required this.name, required this.phone});
+
+  final String name;
+  final String phone;
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    final key = normalizePhone(phone);
+    final visits = repo.bookings.where((b) => b.patientPhone == key).toList()
+      ..sort((a, b) {
+        final d = b.day.compareTo(a.day);
+        return d != 0 ? d : b.time.compareTo(a.time);
+      });
+    final done = visits.where((b) => b.status == stCompleted || b.status == stAccepted).toList();
+    final total = done.fold<int>(0, (s, b) => s + (b.price ?? 0));
+    final noPrice = done.where((b) => b.price == null).length;
+
+    return ScreenFrame(
+      title: name,
+      subtitle: 'كل زيارات المريضة - ${prettyPhone(phone)}',
+      onBack: () => Navigator.pop(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: CardBox(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('عدد الزيارات', style: Txt.tiny),
+                      const SizedBox(height: 4),
+                      Text(arNum(visits.length),
+                          style: const TextStyle(
+                              fontFamily: 'Tajawal', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: CardBox(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('إجمالي الزيارات المسجلة', style: Txt.tiny),
+                      const SizedBox(height: 4),
+                      Text(noPrice == done.length && done.isNotEmpty ? 'لم تُحدَّد' : '${arNum(total)} ج.م',
+                          style: const TextStyle(
+                              fontFamily: 'Tajawal', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
+                      if (noPrice > 0 && noPrice < done.length)
+                        Text('+ ${arNum(noPrice)} بدون سعر', style: Txt.tiny),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (visits.isEmpty)
+            const EmptyState(
+                icon: Icons.history_rounded, title: 'لا زيارات سابقة', body: 'ستظهر هنا كل زيارة لهذه المريضة')
+          else
+            for (final b in visits) ...[
+              CardBox(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${dayLabel(parseDay(b.day))}${b.time.isEmpty ? '' : ' - ${timeLabel(b.time)}'}',
+                              style: Txt.h3),
+                          const SizedBox(height: 3),
+                          Text('${b.visitTypeName} - رقم الحجز ${b.ref}', style: Txt.tiny),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(priceLabel(b.price),
+                            style: TextStyle(
+                                fontFamily: 'Tajawal',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: b.price == null ? Pal.muted : Pal.green)),
+                        const SizedBox(height: 4),
+                        StatusChip(status: b.status, small: true),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+        ],
       ),
     );
   }
