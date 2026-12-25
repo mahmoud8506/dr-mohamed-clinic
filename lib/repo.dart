@@ -1,0 +1,686 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart';
+
+import 'db/db.dart';
+import 'models.dart';
+
+/// The single data door of the app.
+///
+/// Everything the screens need goes through here, and here everything is
+/// local SQLite. A remote (Turso behind a Cloudflare Worker) store plugs in
+/// beside it later: rows already carry id / updated_at / deleted so a sync can
+/// diff instead of re-uploading.
+class AppRepo extends ChangeNotifier {
+  late Database _db;
+
+  ClinicInfo clinic = ClinicInfo();
+  WorkingSchedule schedule = WorkingSchedule();
+  List<VisitType> visitTypes = [];
+  List<Booking> bookings = [];
+  List<AppNotification> notifications = [];
+  Patient? patient;
+  bool doctorIn = false;
+  bool ready = false;
+  bool doctorPassIsDefault = false;
+
+  /// The phone a guest booked with, so "مواعيدي" works without an account.
+  String guestPhone = '';
+
+  String get activePhone => patient?.phone ?? guestPhone;
+
+  final Random _rnd = Random.secure();
+
+  Future<void> init() async {
+    _db = await Db.open();
+    await _loadSettings();
+    await _loadVisitTypes();
+    await _loadBookings();
+    await _loadNotifications();
+    final phone = await _getSetting('patient_phone');
+    if (phone != null && phone.isNotEmpty) {
+      final rows = await _db.query('patients', where: 'phone = ? AND deleted = 0', whereArgs: [phone], limit: 1);
+      if (rows.isNotEmpty) {
+        patient = Patient(
+          id: rows.first['id'] as String,
+          name: (rows.first['name'] ?? '') as String,
+          phone: phone,
+        );
+      }
+    }
+    doctorPassIsDefault = await _isDefaultDoctorPass();
+    guestPhone = (await _getSetting('guest_phone')) ?? '';
+    ready = true;
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------- settings
+
+  Future<String?> _getSetting(String key) async {
+    final rows = await _db.query('settings', where: 'key = ?', whereArgs: [key], limit: 1);
+    if (rows.isEmpty) return null;
+    return rows.first['value'] as String?;
+  }
+
+  Future<void> _setSetting(String key, String value) async {
+    await _db.insert(
+      'settings',
+      {'key': key, 'value': value, 'updated_at': nowIso(), 'deleted': 0},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> _loadSettings() async {
+    final c = await _getSetting('clinic');
+    if (c != null && c.isNotEmpty) {
+      clinic = ClinicInfo.fromJson(Map<String, Object?>.from(jsonDecode(c) as Map));
+    }
+    final s = await _getSetting('schedule');
+    if (s != null && s.isNotEmpty) {
+      schedule = WorkingSchedule.fromJson(Map<String, Object?>.from(jsonDecode(s) as Map));
+    }
+  }
+
+  Future<void> saveClinic(ClinicInfo c) async {
+    clinic = c;
+    await _setSetting('clinic', jsonEncode(c.toJson()));
+    notifyListeners();
+  }
+
+  Future<void> saveSchedule(WorkingSchedule s) async {
+    schedule = s;
+    await _setSetting('schedule', jsonEncode(s.toJson()));
+    notifyListeners();
+  }
+
+  Future<void> setPaused(bool paused) async {
+    schedule.paused = paused;
+    await saveSchedule(schedule);
+  }
+
+  Future<void> toggleOffDay(String day) async {
+    if (schedule.offDays.contains(day)) {
+      schedule.offDays.remove(day);
+    } else {
+      schedule.offDays.add(day);
+    }
+    await saveSchedule(schedule);
+  }
+
+  // ------------------------------------------------------------- visit types
+
+  Future<void> _loadVisitTypes() async {
+    final rows = await _db.query('visit_types', where: 'deleted = 0', orderBy: 'sort ASC');
+    visitTypes = rows.map(VisitType.fromRow).toList();
+  }
+
+  List<VisitType> get activeVisitTypes => visitTypes.where((t) => t.active).toList();
+
+  Future<void> saveVisitType(VisitType t) async {
+    await _db.insert('visit_types', t.toRow(), conflictAlgorithm: ConflictAlgorithm.replace);
+    await _loadVisitTypes();
+    notifyListeners();
+  }
+
+  Future<void> deleteVisitType(String id) async {
+    await _db.update(
+      'visit_types',
+      {'deleted': 1, 'updated_at': nowIso()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    await _loadVisitTypes();
+    notifyListeners();
+  }
+
+  Future<VisitType?> visitTypeById(String id) async {
+    for (final t in visitTypes) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- bookings
+
+  Future<void> _loadBookings() async {
+    final rows = await _db.query('bookings', where: 'deleted = 0', orderBy: 'day ASC, time ASC');
+    bookings = rows.map(Booking.fromRow).toList();
+  }
+
+  Future<void> _reloadBookings() async {
+    await _loadBookings();
+    notifyListeners();
+  }
+
+  List<Booking> get pendingRequests {
+    final list = bookings.where((b) => b.status == stPending || b.status == stReschedule).toList();
+    list.sort((a, b) {
+      final c = a.day.compareTo(b.day);
+      return c != 0 ? c : a.time.compareTo(b.time);
+    });
+    return list;
+  }
+
+  List<Booking> get waitlist => bookings.where((b) => b.status == stWaitlist).toList();
+
+  List<Booking> bookingsOn(String day) {
+    final list = bookings
+        .where((b) => b.day == day && (b.status == stAccepted || b.status == stPending || b.status == stCompleted))
+        .toList();
+    list.sort((a, b) => a.time.compareTo(b.time));
+    return list;
+  }
+
+  List<Booking> upcomingFor(String phone) {
+    final today = dayKey(DateTime.now());
+    final list = bookings
+        .where((b) => b.patientPhone == phone && b.day.compareTo(today) >= 0 && b.status != stDeclined && b.status != stCancelled)
+        .toList();
+    list.sort((a, b) {
+      final c = a.day.compareTo(b.day);
+      return c != 0 ? c : a.time.compareTo(b.time);
+    });
+    return list;
+  }
+
+  List<Booking> pastFor(String phone) {
+    final today = dayKey(DateTime.now());
+    final list = bookings
+        .where((b) =>
+            b.patientPhone == phone &&
+            (b.day.compareTo(today) < 0 || b.status == stCompleted || b.status == stCancelled || b.status == stDeclined))
+        .toList();
+    list.sort((a, b) {
+      final c = b.day.compareTo(a.day);
+      return c != 0 ? c : b.time.compareTo(a.time);
+    });
+    return list;
+  }
+
+  List<Booking> bookingsForPhone(String phone) {
+    final list = bookings.where((b) => b.patientPhone == phone).toList();
+    list.sort((a, b) {
+      final c = b.day.compareTo(a.day);
+      return c != 0 ? c : b.time.compareTo(a.time);
+    });
+    return list;
+  }
+
+  /// Free start times for one day, generated from the working hours and the
+  /// visit duration. A slot is taken when an active booking overlaps it.
+  List<String> slotsFor(String day, int durationMin, {String? ignoreId}) {
+    final d = parseDay(day);
+    if (!schedule.isOpenOn(d)) return const [];
+    final hours = schedule.days[d.weekday];
+    if (hours == null) return const [];
+    final start = minutesOf(hours.open);
+    final end = minutesOf(hours.close);
+    final step = durationMin <= 0 ? 20 : durationMin;
+    final busy = bookings
+        .where((b) => b.day == day && b.id != ignoreId && b.isActive && b.time.isNotEmpty)
+        .toList();
+    final now = DateTime.now();
+    final isToday = day == dayKey(now);
+    final nowMinutes = now.hour * 60 + now.minute;
+    final out = <String>[];
+    for (var t = start; t + step <= end; t += step) {
+      if (isToday && t <= nowMinutes) continue;
+      final overlap = busy.any((b) {
+        final bs = minutesOf(b.time);
+        return t < bs + b.durationMin && bs < t + step;
+      });
+      if (!overlap) out.add(hhmm(t));
+    }
+    return out;
+  }
+
+  bool dayIsFull(String day, int durationMin) => slotsFor(day, durationMin).isEmpty;
+
+  String _newRef() {
+    for (var i = 0; i < 60; i++) {
+      final n = 1000 + _rnd.nextInt(9000);
+      final ref = 'A-$n';
+      if (!bookings.any((b) => b.ref == ref)) return ref;
+    }
+    return 'A-${DateTime.now().millisecondsSinceEpoch % 10000}';
+  }
+
+  Future<Booking> createBooking({
+    required String name,
+    required String phone,
+    required VisitType type,
+    required String day,
+    required String time,
+    String note = '',
+    bool waitlist = false,
+  }) async {
+    final b = Booking(
+      id: newId('bk'),
+      ref: _newRef(),
+      patientId: patient?.phone == phone ? patient?.id : null,
+      patientName: name.trim(),
+      patientPhone: normalizePhone(phone),
+      visitTypeId: type.id,
+      visitTypeName: type.name,
+      day: day,
+      time: waitlist ? '' : time,
+      durationMin: type.durationMin,
+      price: type.price,
+      status: waitlist ? stWaitlist : stPending,
+      note: note.trim(),
+      createdAt: nowIso(),
+    );
+    await _db.insert('bookings', b.toRow(), conflictAlgorithm: ConflictAlgorithm.replace);
+    guestPhone = b.patientPhone;
+    await _setSetting('guest_phone', b.patientPhone);
+    await _addNotification(
+      audience: 'doctor',
+      phone: '',
+      bookingId: b.id,
+      kind: 'request',
+      title: waitlist ? 'طلب قائمة انتظار' : 'طلب حجز جديد',
+      body: waitlist
+          ? '${b.patientName} يطلب الانضمام لقائمة انتظار ${dayLabel(parseDay(day))}.'
+          : '${b.patientName} - ${b.visitTypeName} - ${dayLabel(parseDay(day))} ${timeLabel(b.time)} - ${b.ref}',
+    );
+    await _addNotification(
+      audience: 'patient',
+      phone: b.patientPhone,
+      bookingId: b.id,
+      kind: 'info',
+      title: waitlist ? 'تم تسجيلك في قائمة الانتظار' : 'تم إرسال طلب الحجز',
+      body: waitlist
+          ? 'سنبلغك عند توفر موعد في ${dayLabel(parseDay(day))}. رقم الطلب ${b.ref}.'
+          : 'طلبك في ${dayLabel(parseDay(day))} الساعة ${timeLabel(b.time)} بانتظار تأكيد العيادة. رقم الحجز ${b.ref}.',
+    );
+    await _reloadBookings();
+    return b;
+  }
+
+  /// Doctor accepts: the slot is locked, the patient is notified, and any
+  /// other request that overlapped the same slot is declined automatically.
+  Future<void> acceptBooking(Booking b) async {
+    final start = minutesOf(b.time);
+    final end = start + b.durationMin;
+    final clashes = bookings
+        .where((o) =>
+            o.id != b.id &&
+            o.day == b.day &&
+            o.status == stPending &&
+            o.time.isNotEmpty &&
+            minutesOf(o.time) < end &&
+            start < minutesOf(o.time) + o.durationMin)
+        .toList();
+    await _db.update(
+      'bookings',
+      {'status': stAccepted, 'proposed_day': '', 'proposed_time': '', 'updated_at': nowIso()},
+      where: 'id = ?',
+      whereArgs: [b.id],
+    );
+    await _addNotification(
+      audience: 'patient',
+      phone: b.patientPhone,
+      bookingId: b.id,
+      kind: 'confirm',
+      title: 'تم تأكيد موعدك',
+      body: 'موعدك ${dayLabel(parseDay(b.day))} الساعة ${timeLabel(b.time)} - ${b.visitTypeName}. رقم الحجز ${b.ref}.',
+    );
+    final remindAt = parseDay(b.day).subtract(const Duration(days: 1));
+    final showAt = DateTime(remindAt.year, remindAt.month, remindAt.day, 18, 0).toUtc().toIso8601String();
+    await _addNotification(
+      audience: 'patient',
+      phone: b.patientPhone,
+      bookingId: b.id,
+      kind: 'remind',
+      title: 'تذكير بموعدك',
+      body: 'غداً موعدك في العيادة الساعة ${timeLabel(b.time)}. رقم الحجز ${b.ref}.',
+      showAt: showAt,
+    );
+    for (final o in clashes) {
+      await _db.update(
+        'bookings',
+        {'status': stDeclined, 'doctor_note': 'تم حجز الموعد لمريض آخر', 'updated_at': nowIso()},
+        where: 'id = ?',
+        whereArgs: [o.id],
+      );
+      await _addNotification(
+        audience: 'patient',
+        phone: o.patientPhone,
+        bookingId: o.id,
+        kind: 'cancel',
+        title: 'تعذر تأكيد الموعد',
+        body: 'تم حجز موعد ${dayLabel(parseDay(o.day))} الساعة ${timeLabel(o.time)} لمريض آخر. يمكنك اختيار موعد آخر.',
+      );
+    }
+    await _reloadBookings();
+  }
+
+  Future<void> declineBooking(Booking b, {String reason = ''}) async {
+    await _db.update(
+      'bookings',
+      {'status': stDeclined, 'doctor_note': reason, 'updated_at': nowIso()},
+      where: 'id = ?',
+      whereArgs: [b.id],
+    );
+    await _addNotification(
+      audience: 'patient',
+      phone: b.patientPhone,
+      bookingId: b.id,
+      kind: 'cancel',
+      title: 'تم رفض طلب الحجز',
+      body: reason.isEmpty
+          ? 'طلبك ${b.ref} لم يتم تأكيده. برجاء اختيار موعد آخر أو التواصل مع العيادة.'
+          : 'طلبك ${b.ref} لم يتم تأكيده: $reason',
+    );
+    await _reloadBookings();
+  }
+
+  Future<void> cancelBooking(Booking b, {bool byDoctor = false}) async {
+    await _db.update(
+      'bookings',
+      {'status': stCancelled, 'updated_at': nowIso()},
+      where: 'id = ?',
+      whereArgs: [b.id],
+    );
+    await _addNotification(
+      audience: 'patient',
+      phone: b.patientPhone,
+      bookingId: b.id,
+      kind: 'cancel',
+      title: 'تم إلغاء الموعد',
+      body: byDoctor
+          ? 'تم إلغاء موعدك ${dayLabel(parseDay(b.day))} الساعة ${timeLabel(b.time)} من جانب العيادة. برجاء حجز موعد آخر.'
+          : 'تم إلغاء موعدك ${b.ref}.',
+    );
+    if (!byDoctor) {
+      await _addNotification(
+        audience: 'doctor',
+        phone: '',
+        bookingId: b.id,
+        kind: 'cancel',
+        title: 'إلغاء من المريض',
+        body: '${b.patientName} ألغى موعد ${dayLabel(parseDay(b.day))} الساعة ${timeLabel(b.time)}.',
+      );
+    }
+    await _reloadBookings();
+  }
+
+  Future<void> requestReschedule(Booking b, String day, String time) async {
+    await _db.update(
+      'bookings',
+      {
+        'status': stReschedule,
+        'proposed_day': day,
+        'proposed_time': time,
+        'updated_at': nowIso(),
+      },
+      where: 'id = ?',
+      whereArgs: [b.id],
+    );
+    await _addNotification(
+      audience: 'doctor',
+      phone: '',
+      bookingId: b.id,
+      kind: 'request',
+      title: 'طلب تعديل موعد',
+      body: '${b.patientName} يطلب نقل ${b.ref} إلى ${dayLabel(parseDay(day))} الساعة ${timeLabel(time)}.',
+    );
+    await _reloadBookings();
+  }
+
+  Future<void> approveReschedule(Booking b) async {
+    if (b.proposedDay.isEmpty) return;
+    await _db.update(
+      'bookings',
+      {
+        'day': b.proposedDay,
+        'time': b.proposedTime,
+        'status': stAccepted,
+        'proposed_day': '',
+        'proposed_time': '',
+        'updated_at': nowIso(),
+      },
+      where: 'id = ?',
+      whereArgs: [b.id],
+    );
+    await _addNotification(
+      audience: 'patient',
+      phone: b.patientPhone,
+      bookingId: b.id,
+      kind: 'confirm',
+      title: 'تم تأكيد الموعد الجديد',
+      body: 'موعدك الجديد ${dayLabel(parseDay(b.proposedDay))} الساعة ${timeLabel(b.proposedTime)}. رقم الحجز ${b.ref}.',
+    );
+    await _reloadBookings();
+  }
+
+  Future<void> rejectReschedule(Booking b) async {
+    await _db.update(
+      'bookings',
+      {'status': stAccepted, 'proposed_day': '', 'proposed_time': '', 'updated_at': nowIso()},
+      where: 'id = ?',
+      whereArgs: [b.id],
+    );
+    await _addNotification(
+      audience: 'patient',
+      phone: b.patientPhone,
+      bookingId: b.id,
+      kind: 'info',
+      title: 'الموعد الأصلي كما هو',
+      body: 'تعذر نقل موعدك. موعدك ${dayLabel(parseDay(b.day))} الساعة ${timeLabel(b.time)} كما هو.',
+    );
+    await _reloadBookings();
+  }
+
+  Future<void> completeBooking(Booking b) async {
+    await _db.update(
+      'bookings',
+      {'status': stCompleted, 'updated_at': nowIso()},
+      where: 'id = ?',
+      whereArgs: [b.id],
+    );
+    await _addNotification(
+      audience: 'patient',
+      phone: b.patientPhone,
+      bookingId: b.id,
+      kind: 'info',
+      title: 'شكراً لزيارتك',
+      body: 'نتمنى أن تكون الزيارة مفيدة. يمكنك تقييم الزيارة من صفحة مواعيدي.',
+    );
+    await _reloadBookings();
+  }
+
+  Future<void> rateBooking(Booking b, int stars) async {
+    await _db.update(
+      'bookings',
+      {'rating': stars, 'updated_at': nowIso()},
+      where: 'id = ?',
+      whereArgs: [b.id],
+    );
+    await _reloadBookings();
+  }
+
+  // ----------------------------------------------------------- notifications
+
+  Future<void> _loadNotifications() async {
+    final now = nowIso();
+    final rows = await _db.query(
+      'notifications',
+      where: 'deleted = 0 AND show_at <= ?',
+      whereArgs: [now],
+      orderBy: 'created_at DESC',
+    );
+    notifications = rows.map(AppNotification.fromRow).toList();
+  }
+
+  Future<void> _addNotification({
+    required String audience,
+    required String phone,
+    required String bookingId,
+    required String kind,
+    required String title,
+    required String body,
+    String? showAt,
+  }) async {
+    final n = AppNotification(
+      id: newId('nt'),
+      audience: audience,
+      phone: phone,
+      bookingId: bookingId,
+      kind: kind,
+      title: title,
+      body: body,
+      showAt: showAt ?? nowIso(),
+      createdAt: nowIso(),
+      isRead: false,
+    );
+    await _db.insert('notifications', n.toRow(), conflictAlgorithm: ConflictAlgorithm.replace);
+    await _loadNotifications();
+  }
+
+  List<AppNotification> notificationsFor(String audience, {String phone = ''}) {
+    final list = notifications.where((n) {
+      if (n.audience != audience) return false;
+      if (audience == 'patient') return n.phone == phone;
+      return true;
+    }).toList();
+    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  }
+
+  int unreadFor(String audience, {String phone = ''}) =>
+      notificationsFor(audience, phone: phone).where((n) => !n.isRead).length;
+
+  Future<void> markRead(String audience, {String phone = ''}) async {
+    for (final n in notificationsFor(audience, phone: phone)) {
+      if (n.isRead) continue;
+      await _db.update('notifications', {'is_read': 1, 'updated_at': nowIso()}, where: 'id = ?', whereArgs: [n.id]);
+    }
+    await _loadNotifications();
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------------- auth
+
+  Future<String?> registerPatient({required String name, required String phone, required String pass}) async {
+    final p = normalizePhone(phone);
+    if (p.length < 10) return 'رقم الموبايل غير صحيح';
+    if (pass.length < 4) return 'كلمة السر ٤ أحرف على الأقل';
+    final exists = await _db.query('patients', where: 'phone = ? AND deleted = 0', whereArgs: [p], limit: 1);
+    if (exists.isNotEmpty) return 'الرقم مسجل بالفعل. جرب تسجيل الدخول';
+    final id = newId('pt');
+    await _db.insert('patients', {
+      'id': id,
+      'name': name.trim(),
+      'phone': p,
+      'pass_hash': Db.hashPass(pass),
+      'created_at': nowIso(),
+      'updated_at': nowIso(),
+      'deleted': 0,
+    });
+    patient = Patient(id: id, name: name.trim(), phone: p);
+    await _setSetting('patient_phone', p);
+    notifyListeners();
+    return null;
+  }
+
+  Future<String?> loginPatient({required String phone, required String pass}) async {
+    final p = normalizePhone(phone);
+    final rows = await _db.query('patients', where: 'phone = ? AND deleted = 0', whereArgs: [p], limit: 1);
+    if (rows.isEmpty) return 'لا يوجد حساب بهذا الرقم';
+    if ((rows.first['pass_hash'] as String?) != Db.hashPass(pass)) return 'كلمة السر غير صحيحة';
+    patient = Patient(id: rows.first['id'] as String, name: (rows.first['name'] ?? '') as String, phone: p);
+    await _setSetting('patient_phone', p);
+    notifyListeners();
+    return null;
+  }
+
+  Future<void> logoutPatient() async {
+    patient = null;
+    await _setSetting('patient_phone', '');
+    notifyListeners();
+  }
+
+  Future<bool> _isDefaultDoctorPass() async {
+    final stored = await _getSetting('doctor_pass');
+    return stored == Db.hashPass('1234');
+  }
+
+  Future<bool> loginDoctor(String pass) async {
+    final stored = await _getSetting('doctor_pass');
+    if (stored == Db.hashPass(pass)) {
+      doctorIn = true;
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  void logoutDoctor() {
+    doctorIn = false;
+    notifyListeners();
+  }
+
+  Future<void> setDoctorPassword(String pass) async {
+    await _setSetting('doctor_pass', Db.hashPass(pass));
+    doctorPassIsDefault = await _isDefaultDoctorPass();
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------------ extras
+
+  /// Today / pending / this-week numbers for the doctor's home card.
+  Map<String, int> get doctorStats {
+    final today = dayKey(DateTime.now());
+    final weekEnd = dayKey(DateTime.now().add(const Duration(days: 7)));
+    final todays = bookings.where((b) => b.day == today && b.status == stAccepted).length;
+    final pending = bookings.where((b) => b.status == stPending || b.status == stReschedule).length;
+    final week = bookings
+        .where((b) =>
+            b.day.compareTo(today) >= 0 &&
+            b.day.compareTo(weekEnd) <= 0 &&
+            (b.status == stAccepted || b.status == stPending))
+        .length;
+    final income = bookings
+        .where((b) => b.day == today && (b.status == stAccepted || b.status == stCompleted))
+        .fold<int>(0, (sum, b) => sum + b.price);
+    return {'today': todays, 'pending': pending, 'week': week, 'income': income};
+  }
+
+  double get averageRating {
+    final rated = bookings.where((b) => b.rating > 0).toList();
+    if (rated.isEmpty) return 0;
+    final sum = rated.fold<int>(0, (a, b) => a + b.rating);
+    return sum / rated.length;
+  }
+
+  String whatsappMessage(Booking b, ClinicInfo c) {
+    final date = dayLabel(parseDay(b.day));
+    final time = b.time.isEmpty ? 'قائمة انتظار' : timeLabel(b.time);
+    return 'مرحباً ${b.patientName}،\n'
+        'تم تأكيد موعدك في ${c.name}\n\n'
+        '📅 $date\n'
+        '🕐 $time\n'
+        '🩺 ${b.visitTypeName}\n'
+        '🔖 رقم الحجز: ${b.ref}\n\n'
+        '📍 ${c.address}\n\n'
+        'للتعديل أو الإلغاء تواصل معنا على ${c.phone2}\n'
+        '${c.doctor}';
+  }
+}
+
+/// 01012345678 -> 201012345678, keeps a leading + as digits only.
+String normalizePhone(String raw) {
+  var p = raw.replaceAll(RegExp(r'[^0-9+]'), '');
+  if (p.startsWith('+')) p = p.substring(1);
+  if (p.startsWith('00')) p = p.substring(2);
+  if (p.startsWith('0')) p = '20${p.substring(1)}';
+  return p;
+}
+
+String prettyPhone(String p) {
+  if (p.startsWith('20') && p.length == 12) return '0${p.substring(2)}';
+  return p;
+}

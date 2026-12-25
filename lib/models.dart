@@ -1,0 +1,373 @@
+/// Data shapes for the clinic app. Every table carries id / updated_at /
+/// deleted so a later Turso sync can diff rows instead of re-uploading all.
+
+const String stPending = 'pending';
+const String stAccepted = 'accepted';
+const String stDeclined = 'declined';
+const String stCancelled = 'cancelled';
+const String stReschedule = 'reschedule';
+const String stCompleted = 'completed';
+const String stWaitlist = 'waitlist';
+
+const List<String> weekdayAr = ['', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+const List<String> monthAr = [
+  'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
+];
+
+String arNum(Object? v) {
+  const western = '0123456789';
+  const eastern = '٠١٢٣٤٥٦٧٨٩';
+  final s = '$v';
+  final b = StringBuffer();
+  for (final ch in s.split('')) {
+    final i = western.indexOf(ch);
+    b.write(i >= 0 ? eastern[i] : ch);
+  }
+  return b.toString();
+}
+
+String nowIso() => DateTime.now().toUtc().toIso8601String();
+
+String dayKey(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+DateTime parseDay(String key) {
+  final p = key.split('-');
+  return DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2]));
+}
+
+String dayLabel(DateTime d) => '${weekdayAr[d.weekday]} ${arNum(d.day)} ${monthAr[d.month - 1]}';
+
+String dayShort(DateTime d) => '${weekdayAr[d.weekday]} ${arNum(d.day)} ${monthAr[d.month - 1]}';
+
+int minutesOf(String hhmm) {
+  final p = hhmm.split(':');
+  return int.parse(p[0]) * 60 + int.parse(p[1]);
+}
+
+String hhmm(int minutes) {
+  final h = (minutes ~/ 60) % 24;
+  final m = minutes % 60;
+  return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+}
+
+String timeLabel(String hhmmStr) {
+  final m = minutesOf(hhmmStr);
+  var h = m ~/ 60;
+  final mm = m % 60;
+  final suffix = h >= 12 ? 'م' : 'ص';
+  var h12 = h % 12;
+  if (h12 == 0) h12 = 12;
+  final mins = mm == 0 ? '' : ':${arNum(mm.toString().padLeft(2, '0'))}';
+  return '${arNum(h12)}$mins $suffix';
+}
+
+String newId(String prefix) {
+  final micros = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+  final rnd = DateTime.now().hashCode.toRadixString(36).replaceAll('-', '');
+  return '$prefix-$micros-$rnd';
+}
+
+class VisitType {
+  VisitType({
+    required this.id,
+    required this.name,
+    required this.durationMin,
+    required this.price,
+    this.sort = 0,
+    this.active = true,
+  });
+
+  final String id;
+  String name;
+  int durationMin;
+  int price;
+  int sort;
+  bool active;
+
+  Map<String, Object?> toRow() => {
+        'id': id,
+        'name': name,
+        'duration_min': durationMin,
+        'price': price,
+        'sort': sort,
+        'active': active ? 1 : 0,
+        'updated_at': nowIso(),
+        'deleted': 0,
+      };
+
+  factory VisitType.fromRow(Map<String, Object?> r) => VisitType(
+        id: r['id'] as String,
+        name: (r['name'] ?? '') as String,
+        durationMin: (r['duration_min'] as int?) ?? 20,
+        price: (r['price'] as int?) ?? 0,
+        sort: (r['sort'] as int?) ?? 0,
+        active: ((r['active'] as int?) ?? 1) == 1,
+      );
+}
+
+class Booking {
+  Booking({
+    required this.id,
+    required this.ref,
+    this.patientId,
+    required this.patientName,
+    required this.patientPhone,
+    required this.visitTypeId,
+    required this.visitTypeName,
+    required this.day,
+    required this.time,
+    required this.durationMin,
+    required this.price,
+    required this.status,
+    this.note = '',
+    this.doctorNote = '',
+    this.rating = 0,
+    this.proposedDay = '',
+    this.proposedTime = '',
+    this.createdAt = '',
+  });
+
+  final String id;
+  final String ref;
+  String? patientId;
+  String patientName;
+  String patientPhone;
+  String visitTypeId;
+  String visitTypeName;
+  String day;
+  String time;
+  int durationMin;
+  int price;
+  String status;
+  String note;
+  String doctorNote;
+  int rating;
+  String proposedDay;
+  String proposedTime;
+  String createdAt;
+
+  DateTime get when => parseDay(day);
+  bool get isActive => status == stPending || status == stAccepted || status == stReschedule;
+
+  Map<String, Object?> toRow() => {
+        'id': id,
+        'ref': ref,
+        'patient_id': patientId,
+        'patient_name': patientName,
+        'patient_phone': patientPhone,
+        'visit_type_id': visitTypeId,
+        'visit_type_name': visitTypeName,
+        'day': day,
+        'time': time,
+        'duration_min': durationMin,
+        'price': price,
+        'status': status,
+        'note': note,
+        'doctor_note': doctorNote,
+        'rating': rating,
+        'proposed_day': proposedDay,
+        'proposed_time': proposedTime,
+        'created_at': createdAt.isEmpty ? nowIso() : createdAt,
+        'updated_at': nowIso(),
+        'deleted': 0,
+      };
+
+  factory Booking.fromRow(Map<String, Object?> r) => Booking(
+        id: r['id'] as String,
+        ref: (r['ref'] ?? '') as String,
+        patientId: r['patient_id'] as String?,
+        patientName: (r['patient_name'] ?? '') as String,
+        patientPhone: (r['patient_phone'] ?? '') as String,
+        visitTypeId: (r['visit_type_id'] ?? '') as String,
+        visitTypeName: (r['visit_type_name'] ?? '') as String,
+        day: (r['day'] ?? '') as String,
+        time: (r['time'] ?? '') as String,
+        durationMin: (r['duration_min'] as int?) ?? 20,
+        price: (r['price'] as int?) ?? 0,
+        status: (r['status'] ?? stPending) as String,
+        note: (r['note'] ?? '') as String,
+        doctorNote: (r['doctor_note'] ?? '') as String,
+        rating: (r['rating'] as int?) ?? 0,
+        proposedDay: (r['proposed_day'] ?? '') as String,
+        proposedTime: (r['proposed_time'] ?? '') as String,
+        createdAt: (r['created_at'] ?? '') as String,
+      );
+}
+
+class AppNotification {
+  AppNotification({
+    required this.id,
+    required this.audience,
+    required this.phone,
+    required this.bookingId,
+    required this.kind,
+    required this.title,
+    required this.body,
+    required this.showAt,
+    required this.createdAt,
+    required this.isRead,
+  });
+
+  final String id;
+  final String audience;
+  final String phone;
+  final String bookingId;
+  final String kind;
+  final String title;
+  final String body;
+  final String showAt;
+  final String createdAt;
+  bool isRead;
+
+  Map<String, Object?> toRow() => {
+        'id': id,
+        'audience': audience,
+        'phone': phone,
+        'booking_id': bookingId,
+        'kind': kind,
+        'title': title,
+        'body': body,
+        'show_at': showAt,
+        'created_at': createdAt,
+        'is_read': isRead ? 1 : 0,
+        'updated_at': nowIso(),
+        'deleted': 0,
+      };
+
+  factory AppNotification.fromRow(Map<String, Object?> r) => AppNotification(
+        id: r['id'] as String,
+        audience: (r['audience'] ?? '') as String,
+        phone: (r['phone'] ?? '') as String,
+        bookingId: (r['booking_id'] ?? '') as String,
+        kind: (r['kind'] ?? 'info') as String,
+        title: (r['title'] ?? '') as String,
+        body: (r['body'] ?? '') as String,
+        showAt: (r['show_at'] ?? '') as String,
+        createdAt: (r['created_at'] ?? '') as String,
+        isRead: ((r['is_read'] as int?) ?? 0) == 1,
+      );
+}
+
+class DayHours {
+  DayHours({this.closed = false, this.open = '15:00', this.close = '20:00'});
+  bool closed;
+  String open;
+  String close;
+
+  Map<String, Object?> toJson() => {'closed': closed, 'open': open, 'close': close};
+
+  factory DayHours.fromJson(Map<String, Object?> j) => DayHours(
+        closed: (j['closed'] as bool?) ?? false,
+        open: (j['open'] ?? '15:00') as String,
+        close: (j['close'] ?? '20:00') as String,
+      );
+}
+
+class WorkingSchedule {
+  WorkingSchedule({Map<int, DayHours>? days, this.paused = false, List<String>? offDays})
+      : days = days ?? _defaultDays(),
+        offDays = offDays ?? [];
+
+  /// Keyed by DateTime.weekday: 1 = الاثنين … 7 = الأحد.
+  final Map<int, DayHours> days;
+  bool paused;
+  List<String> offDays;
+
+  static Map<int, DayHours> _defaultDays() {
+    final m = <int, DayHours>{};
+    for (var i = 1; i <= 7; i++) {
+      final closed = i == 4 || i == 5; // الخميس والجمعة
+      m[i] = DayHours(closed: closed);
+    }
+    return m;
+  }
+
+  bool isOpenOn(DateTime d) {
+    if (paused) return false;
+    if (offDays.contains(dayKey(d))) return false;
+    final h = days[d.weekday];
+    return h != null && !h.closed;
+  }
+
+  Map<String, Object?> toJson() => {
+        'paused': paused,
+        'off_days': offDays,
+        'days': {for (final e in days.entries) '${e.key}': e.value.toJson()},
+      };
+
+  factory WorkingSchedule.fromJson(Map<String, Object?> j) {
+    final m = <int, DayHours>{};
+    final raw = (j['days'] as Map?) ?? {};
+    for (var i = 1; i <= 7; i++) {
+      final v = raw['$i'];
+      m[i] = v is Map ? DayHours.fromJson(Map<String, Object?>.from(v)) : DayHours(closed: i == 4 || i == 5);
+    }
+    return WorkingSchedule(
+      days: m,
+      paused: (j['paused'] as bool?) ?? false,
+      offDays: ((j['off_days'] as List?) ?? []).map((e) => '$e').toList(),
+    );
+  }
+}
+
+class ClinicInfo {
+  ClinicInfo({
+    this.name = 'عيادة د محمد عبدالحافظ',
+    this.doctor = 'ا.د/ محمد سيد عبد الحافظ',
+    this.title1 = 'أستاذ التوليد و أمراض النساء',
+    this.title2 = 'إستشاري تأكيد الإنجاب و الحقن المجهري',
+    this.address =
+        'المنصورة - ٢٦ شارع الدكتور محمود سامي (شارع المعهد الصحي) - تقاطع شارع المعمل من شارع جيهان - أمام بوابة مستشفى الطوارئ - برج العاصمة - الدور الثالث علوي',
+    this.mapUrl = 'https://maps.app.goo.gl/SCf6ePZ7z1fMhNz69',
+    this.phone1 = '0502948863',
+    this.phone2 = '01117931025',
+    this.hoursText = 'من السبت إلى الأربعاء، من ٣ عصراً إلى ٨ مساءً. الخميس والجمعة مغلقان.',
+    this.whatsapp = '01117931025',
+  });
+
+  String name;
+  String doctor;
+  String title1;
+  String title2;
+  String address;
+  String mapUrl;
+  String phone1;
+  String phone2;
+  String hoursText;
+  String whatsapp;
+
+  Map<String, Object?> toJson() => {
+        'name': name,
+        'doctor': doctor,
+        'title1': title1,
+        'title2': title2,
+        'address': address,
+        'map_url': mapUrl,
+        'phone1': phone1,
+        'phone2': phone2,
+        'hours_text': hoursText,
+        'whatsapp': whatsapp,
+      };
+
+  factory ClinicInfo.fromJson(Map<String, Object?> j) => ClinicInfo(
+        name: (j['name'] ?? 'عيادة د محمد عبدالحافظ') as String,
+        doctor: (j['doctor'] ?? 'ا.د/ محمد سيد عبد الحافظ') as String,
+        title1: (j['title1'] ?? 'أستاذ التوليد و أمراض النساء') as String,
+        title2: (j['title2'] ?? 'إستشاري تأكيد الإنجاب و الحقن المجهري') as String,
+        address: (j['address'] ?? '') as String,
+        mapUrl: (j['map_url'] ?? '') as String,
+        phone1: (j['phone1'] ?? '') as String,
+        phone2: (j['phone2'] ?? '') as String,
+        hoursText: (j['hours_text'] ?? '') as String,
+        whatsapp: (j['whatsapp'] ?? '') as String,
+      );
+}
+
+class Patient {
+  Patient({required this.id, required this.name, required this.phone});
+  final String id;
+  String name;
+  final String phone;
+}

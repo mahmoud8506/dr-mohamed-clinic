@@ -1,0 +1,126 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
+import 'app.dart';
+import 'models.dart';
+import 'repo.dart';
+import 'theme.dart';
+import 'ui/booking.dart';
+import 'ui/common.dart';
+import 'ui/doctor.dart';
+import 'ui/patient_home.dart';
+import 'ui/visits.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  App.repo = AppRepo();
+  await App.repo.init();
+  runApp(const ClinicApp());
+}
+
+class ClinicApp extends StatelessWidget {
+  const ClinicApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'عيادة د محمد عبدالحافظ',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(),
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      home: const RootPage(),
+    );
+  }
+}
+
+class RootPage extends StatelessWidget {
+  const RootPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: App.repo,
+      builder: (context, _) {
+        if (!App.repo.ready) {
+          return const Scaffold(
+            backgroundColor: Pal.cream,
+            body: Center(child: CircularProgressIndicator(color: Pal.green)),
+          );
+        }
+        return App.repo.doctorIn ? const DoctorShell() : const PatientShell();
+      },
+    );
+  }
+}
+
+class PatientShell extends StatelessWidget {
+  const PatientShell({super.key});
+
+  static const _items = [
+    NavItem(icon: Icons.home_outlined, label: 'الرئيسية'),
+    NavItem(icon: Icons.event_note_outlined, label: 'مواعيدي'),
+    NavItem(icon: Icons.local_hospital_outlined, label: 'العيادة'),
+    NavItem(icon: Icons.person_outline_rounded, label: 'حسابي'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    final phone = repo.activePhone;
+    final unread = repo.unreadFor('patient', phone: phone);
+    return ValueListenableBuilder<int>(
+      valueListenable: App.tab,
+      builder: (context, index, _) {
+        final titles = ['الرئيسية', 'مواعيدي', 'العيادة', 'حسابي'];
+        return AppShell(
+          items: _items,
+          index: index,
+          onTap: (i) => App.tab.value = i,
+          title: titles[index],
+          actions: [
+            BellButton(
+              badge: unread,
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsPage()));
+                await repo.markRead('patient', phone: repo.activePhone);
+              },
+            ),
+            const SizedBox(width: 8),
+          ],
+          sidebarFooter: Row(
+            children: [
+              const Icon(Icons.verified_user_outlined, size: 16, color: Pal.muted),
+              const SizedBox(width: 8),
+              Expanded(child: Text(repo.patient == null ? 'زائر' : repo.patient!.name, style: Txt.tiny)),
+            ],
+          ),
+          child: switch (index) {
+            0 => PatientHomePage(
+                onBook: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VisitTypePage())),
+                onVisits: () => App.tab.value = 1,
+                onClinic: () => App.tab.value = 2,
+                onNotifications: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsPage()));
+                  await repo.markRead('patient', phone: repo.activePhone);
+                },
+              ),
+            1 => const MyVisitsPage(),
+            2 => const ClinicPage(),
+            _ => AccountPage(
+                onDoctor: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const DoctorLoginPage()),
+                ),
+              ),
+          },
+        );
+      },
+    );
+  }
+}

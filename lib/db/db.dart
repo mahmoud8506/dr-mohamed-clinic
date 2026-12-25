@@ -1,0 +1,144 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
+
+import '../models.dart';
+
+/// One local SQLite database (`clinic.db`): the platform SQLite file on the
+/// phone, and the same SQLite compiled to WebAssembly in the browser. The
+/// repository talks only to this, so a Turso-backed remote store can be added
+/// beside it later without touching the screens.
+class Db {
+  static Database? _db;
+  static const dbName = 'clinic.db';
+  static const schemaVersion = 1;
+  static const salt = 'abdelhafez-clinic-v1';
+
+  static String hashPass(String pass) => sha256.convert(utf8.encode('$salt|$pass')).toString();
+
+  static Future<Database> open() async {
+    final existing = _db;
+    if (existing != null) return existing;
+
+    final Database db;
+    if (kIsWeb) {
+      databaseFactory = databaseFactoryFfiWeb;
+      db = await databaseFactory.openDatabase(
+        dbName,
+        options: OpenDatabaseOptions(version: schemaVersion, onCreate: _create),
+      );
+    } else {
+      final dir = await getDatabasesPath();
+      db = await openDatabase(p.join(dir, dbName), version: schemaVersion, onCreate: _create);
+    }
+    _db = db;
+    return db;
+  }
+
+  static Future<void> _create(Database db, int version) async {
+    final batch = db.batch();
+    for (final sql in schema) {
+      batch.execute(sql);
+    }
+    await batch.commit(noResult: true);
+    await _seed(db);
+  }
+
+  static Future<void> _seed(Database db) async {
+    final now = nowIso();
+    final types = <List<Object?>>[
+      ['vt-kashf', 'كشف', 20, 300, 1],
+      ['vt-eada', 'إعادة', 15, 200, 2],
+      ['vt-haml', 'متابعة حمل', 20, 250, 3],
+      ['vt-tabwid', 'متابعة تبويض', 20, 250, 4],
+    ];
+    for (final t in types) {
+      await db.insert('visit_types', {
+        'id': t[0],
+        'name': t[1],
+        'duration_min': t[2],
+        'price': t[3],
+        'sort': t[4],
+        'active': 1,
+        'updated_at': now,
+        'deleted': 0,
+      });
+    }
+    final clinic = ClinicInfo();
+    final schedule = WorkingSchedule();
+    await db.insert('settings', {'key': 'clinic', 'value': jsonEncode(clinic.toJson()), 'updated_at': now, 'deleted': 0});
+    await db.insert('settings', {'key': 'schedule', 'value': jsonEncode(schedule.toJson()), 'updated_at': now, 'deleted': 0});
+    await db.insert('settings', {'key': 'doctor_pass', 'value': hashPass('1234'), 'updated_at': now, 'deleted': 0});
+  }
+
+  static const List<String> schema = [
+    '''CREATE TABLE settings (
+      key TEXT PRIMARY KEY,
+      value TEXT,
+      updated_at TEXT,
+      deleted INTEGER DEFAULT 0
+    )''',
+    '''CREATE TABLE visit_types (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      duration_min INTEGER,
+      price INTEGER,
+      sort INTEGER,
+      active INTEGER DEFAULT 1,
+      updated_at TEXT,
+      deleted INTEGER DEFAULT 0
+    )''',
+    '''CREATE TABLE patients (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      phone TEXT,
+      pass_hash TEXT,
+      created_at TEXT,
+      updated_at TEXT,
+      deleted INTEGER DEFAULT 0
+    )''',
+    '''CREATE TABLE bookings (
+      id TEXT PRIMARY KEY,
+      ref TEXT,
+      patient_id TEXT,
+      patient_name TEXT,
+      patient_phone TEXT,
+      visit_type_id TEXT,
+      visit_type_name TEXT,
+      day TEXT,
+      time TEXT,
+      duration_min INTEGER,
+      price INTEGER,
+      status TEXT,
+      note TEXT,
+      doctor_note TEXT,
+      rating INTEGER,
+      proposed_day TEXT,
+      proposed_time TEXT,
+      created_at TEXT,
+      updated_at TEXT,
+      deleted INTEGER DEFAULT 0
+    )''',
+    '''CREATE TABLE notifications (
+      id TEXT PRIMARY KEY,
+      audience TEXT,
+      phone TEXT,
+      booking_id TEXT,
+      kind TEXT,
+      title TEXT,
+      body TEXT,
+      show_at TEXT,
+      created_at TEXT,
+      is_read INTEGER DEFAULT 0,
+      updated_at TEXT,
+      deleted INTEGER DEFAULT 0
+    )''',
+    'CREATE INDEX idx_bookings_day ON bookings(day)',
+    'CREATE INDEX idx_bookings_phone ON bookings(patient_phone)',
+    'CREATE INDEX idx_notif_phone ON notifications(phone)',
+  ];
+}

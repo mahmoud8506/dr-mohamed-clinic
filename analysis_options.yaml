@@ -1,0 +1,13 @@
+include: package:flutter_lints/flutter.yaml
+analyzer:
+  errors:
+    unused_element: ignore
+    unused_local_variable: ignore
+  exclude:
+    - build/**
+    - android/**
+    - web/**
+linter:
+  rules:
+    prefer_const_constructors: false
+    use_build_context_synchronously: false

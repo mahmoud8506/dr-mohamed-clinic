@@ -1,0 +1,1250 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../app.dart';
+import '../models.dart';
+import '../theme.dart';
+import 'booking.dart';
+import 'common.dart';
+import 'visits.dart';
+
+class DoctorLoginPage extends StatefulWidget {
+  const DoctorLoginPage({super.key, this.onBack});
+  final VoidCallback? onBack;
+
+  @override
+  State<DoctorLoginPage> createState() => _DoctorLoginPageState();
+}
+
+class _DoctorLoginPageState extends State<DoctorLoginPage> {
+  final _pass = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _pass.dispose();
+    super.dispose();
+  }
+
+  Future<void> _login() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final ok = await App.repo.loginDoctor(_pass.text);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) setState(() => _error = 'كلمة المرور غير صحيحة');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    return ScreenFrame(
+      title: 'دخول الطبيب',
+      subtitle: 'إدارة العيادة',
+      onBack: widget.onBack ?? () => Navigator.pop(context),
+      maxWidth: 520,
+      child: CardBox(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(color: Pal.greenSoft, borderRadius: BorderRadius.circular(16)),
+              child: const Icon(Icons.lock_outline_rounded, color: Pal.green, size: 26),
+            ),
+            const SizedBox(height: 16),
+            Text('كلمة المرور', style: Txt.h3),
+            const SizedBox(height: 10),
+            AppInput(controller: _pass, hint: '••••', obscure: true, icon: Icons.key_outlined),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: const TextStyle(fontFamily: 'Tajawal', color: Pal.red, fontSize: 13.5)),
+            ],
+            const SizedBox(height: 16),
+            PrimaryButton(label: _busy ? 'جارٍ...' : 'دخول', enabled: !_busy, onTap: _login),
+            if (repo.doctorPassIsDefault) ...[
+              const SizedBox(height: 14),
+              Text('كلمة المرور الافتراضية 1234 - غيّرها من إدارة العيادة بعد الدخول.', style: Txt.tiny),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class DoctorShell extends StatefulWidget {
+  const DoctorShell({super.key});
+  @override
+  State<DoctorShell> createState() => _DoctorShellState();
+}
+
+class _DoctorShellState extends State<DoctorShell> {
+  int _index = 0;
+
+  static const _items = [
+    NavItem(icon: Icons.inbox_outlined, label: 'طلبات الحجز'),
+    NavItem(icon: Icons.today_outlined, label: 'أجندة اليوم'),
+    NavItem(icon: Icons.tune_rounded, label: 'إدارة العيادة'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    final pending = repo.pendingRequests.length;
+    final titles = ['طلبات الحجز', 'أجندة اليوم', 'إدارة العيادة'];
+    return AppShell(
+      items: _items,
+      index: _index,
+      onTap: (i) => setState(() => _index = i),
+      title: titles[_index],
+      brand: repo.clinic.name,
+      brandSub: 'لوحة الطبيب',
+      actions: [
+        if (_index == 0 && pending > 0)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(color: Pal.amberSoft, borderRadius: BorderRadius.circular(20)),
+            child: Text('${arNum(pending)} طلب', style: const TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, color: Pal.amber, fontWeight: FontWeight.w700)),
+          ),
+        const SizedBox(width: 10),
+      ],
+      sidebarFooter: GhostButton(
+        label: 'خروج',
+        icon: Icons.logout_rounded,
+        color: Pal.red,
+        onTap: () => repo.logoutDoctor(),
+      ),
+      child: switch (_index) {
+        0 => const DoctorRequestsPage(),
+        1 => const DoctorAgendaPage(),
+        _ => const DoctorAdminPage(),
+      },
+    );
+  }
+}
+
+class DoctorRequestsPage extends StatelessWidget {
+  const DoctorRequestsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    final stats = repo.doctorStats;
+    final requests = repo.pendingRequests;
+    final waits = repo.waitlist;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            for (var i = 0; i < 3; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(
+                child: CardBox(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(['حجوزات اليوم', 'طلبات جديدة', 'حجوزات الأسبوع'][i], style: Txt.tiny),
+                      const SizedBox(height: 6),
+                      Text(
+                        arNum([stats['today'], stats['pending'], stats['week']][i]),
+                        style: const TextStyle(fontFamily: 'Tajawal', fontSize: 24, fontWeight: FontWeight.w700, color: Pal.green),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 18),
+        Text('طلبات تنتظر قرارك', style: Txt.h2),
+        const SizedBox(height: 4),
+        Text('القبول يقفل الموعد ويرسل إشعاراً للمريض.', style: Txt.small),
+        const SizedBox(height: 14),
+        if (requests.isEmpty && waits.isEmpty)
+          const EmptyState(icon: Icons.inbox_outlined, title: 'لا توجد طلبات جديدة', body: 'كل الطلبات تمت معالجتها')
+        else
+          for (final b in requests) ...[
+            _RequestCard(booking: b),
+            const SizedBox(height: 12),
+          ],
+        if (waits.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text('قائمة الانتظار', style: Txt.h3),
+          const SizedBox(height: 10),
+          for (final b in waits) ...[
+            _RequestCard(booking: b, waitlist: true),
+            const SizedBox(height: 12),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class _RequestCard extends StatelessWidget {
+  const _RequestCard({required this.booking, this.waitlist = false});
+  final Booking booking;
+  final bool waitlist;
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    final b = booking;
+    final d = parseDay(b.day);
+    final isReschedule = b.status == stReschedule;
+    return CardBox(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: const BoxDecoration(color: Pal.creamDeep, shape: BoxShape.circle),
+                child: Center(
+                  child: Text(
+                    b.patientName.isEmpty ? '؟' : b.patientName.characters.first,
+                    style: const TextStyle(fontFamily: 'Tajawal', fontSize: 18, fontWeight: FontWeight.w700, color: Pal.green),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(b.patientName, style: Txt.h3),
+                    Text('${b.visitTypeName} - ${b.ref}', style: Txt.tiny),
+                  ],
+                ),
+              ),
+              StatusChip(status: b.status, small: true),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(color: Pal.cream, borderRadius: BorderRadius.circular(12)),
+            child: Row(
+              children: [
+                const Icon(Icons.calendar_today_outlined, size: 16, color: Pal.green),
+                const SizedBox(width: 8),
+                Text(
+                  isReschedule && b.proposedDay.isNotEmpty
+                      ? '${dayLabel(parseDay(b.proposedDay))} - ${timeLabel(b.proposedTime)}'
+                      : (waitlist ? '${dayLabel(d)} - قائمة انتظار' : '${dayLabel(d)} - ${timeLabel(b.time)}'),
+                  style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, color: Pal.ink),
+                ),
+                const Spacer(),
+                Text('${arNum(b.price)} ج.م', style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13, color: Pal.muted)),
+              ],
+            ),
+          ),
+          if (b.note.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('ملاحظة المريض: ${b.note}', style: Txt.tiny),
+          ],
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: PrimaryButton(
+                  label: isReschedule ? 'قبول التعديل' : 'قبول',
+                  height: 44,
+                  icon: Icons.check_rounded,
+                  onTap: () => _accept(context, b),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: GhostButton(
+                  label: 'رفض',
+                  color: Pal.red,
+                  height: 44,
+                  onTap: () => _decline(context, b),
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: () => _whatsapp(context, b),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(color: Pal.greenSoft, borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.chat_outlined, color: Pal.green, size: 20),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _accept(BuildContext context, Booking b) async {
+    final repo = App.repo;
+    if (b.status == stReschedule) {
+      await repo.approveReschedule(b);
+    } else {
+      await repo.acceptBooking(b);
+    }
+    if (!context.mounted) return;
+    final send = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('تم القبول', style: Txt.h3),
+        content: Text('تم تأكيد الموعد وإشعار المريض. إرسال رسالة واتساب الآن؟', style: Txt.body),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لاحقاً', style: TextStyle(fontFamily: 'Tajawal', color: Pal.muted))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('واتساب', style: TextStyle(fontFamily: 'Tajawal', color: Pal.green, fontWeight: FontWeight.w700))),
+        ],
+      ),
+    );
+    if (send == true) {
+      await launchUrl(
+        Uri.parse(waLink(b.patientPhone, repo.whatsappMessage(b, repo.clinic))),
+        mode: LaunchMode.externalApplication,
+      );
+    }
+  }
+
+  Future<void> _decline(BuildContext context, Booking b) async {
+    final repo = App.repo;
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('رفض الطلب', style: Txt.h3),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('سيصل إشعار للمريض بالرفض. سبب الرفض اختياري.', style: Txt.small),
+            const SizedBox(height: 12),
+            AppInput(controller: ctrl, hint: 'سبب الرفض (اختياري)'),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع', style: TextStyle(fontFamily: 'Tajawal', color: Pal.muted))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('رفض', style: TextStyle(fontFamily: 'Tajawal', color: Pal.red, fontWeight: FontWeight.w700))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    if (b.status == stReschedule) {
+      await repo.rejectReschedule(b);
+    } else {
+      await repo.declineBooking(b, reason: ctrl.text.trim());
+    }
+  }
+
+  void _whatsapp(BuildContext context, Booking b) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => WhatsAppPreviewPage(booking: b)));
+  }
+}
+
+class WhatsAppPreviewPage extends StatelessWidget {
+  const WhatsAppPreviewPage({super.key, required this.booking});
+  final Booking booking;
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    final text = repo.whatsappMessage(booking, repo.clinic);
+    return ScreenFrame(
+      title: 'معاينة وإرسال واتساب',
+      subtitle: 'رسالة تأكيد الموعد',
+      onBack: () => Navigator.pop(context),
+      maxWidth: 560,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CardBox(
+            color: const Color(0xFFE7F6EC),
+            border: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.chat_outlined, size: 18, color: Pal.green),
+                    const SizedBox(width: 8),
+                    Text('إلى ${prettyPhone(booking.patientPhone)}', style: Txt.tiny),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SelectableText(text, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 14.5, height: 1.7, color: Pal.ink)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          PrimaryButton(
+            label: 'إرسال على واتساب',
+            icon: Icons.send_rounded,
+            onTap: () => launchUrl(
+              Uri.parse(waLink(booking.patientPhone, text)),
+              mode: LaunchMode.externalApplication,
+            ),
+          ),
+          const SizedBox(height: 10),
+          GhostButton(
+            label: 'نسخ الرسالة',
+            icon: Icons.copy_rounded,
+            onTap: () async {
+              await Clipboard.setData(ClipboardData(text: text));
+              if (!context.mounted) return;
+              showToast(context, 'تم نسخ الرسالة');
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class DoctorAgendaPage extends StatefulWidget {
+  const DoctorAgendaPage({super.key});
+  @override
+  State<DoctorAgendaPage> createState() => _DoctorAgendaPageState();
+}
+
+class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
+  late String _day = dayKey(DateTime.now());
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    final list = repo.bookingsOn(_day);
+    final income = list.where((b) => b.status == stAccepted || b.status == stCompleted).fold<int>(0, (s, b) => s + b.price);
+    final closed = !repo.schedule.isOpenOn(parseDay(_day));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('أجندة اليوم', style: Txt.h2),
+        const SizedBox(height: 4),
+        Text('${dayLabel(parseDay(_day))}${closed ? ' - يوم مغلق' : ''}', style: Txt.small),
+        const SizedBox(height: 14),
+        DayStrip(selected: _day, durationMin: 20, onPick: (d) => setState(() => _day = d)),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: CardBox(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('عدد المواعيد', style: Txt.tiny),
+                    const SizedBox(height: 4),
+                    Text(arNum(list.length),
+                        style: const TextStyle(fontFamily: 'Tajawal', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: CardBox(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('المتوقع', style: Txt.tiny),
+                    const SizedBox(height: 4),
+                    Text('${arNum(income)} ج.م',
+                        style: const TextStyle(fontFamily: 'Tajawal', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (list.isEmpty)
+          const EmptyState(icon: Icons.event_busy_outlined, title: 'لا مواعيد في هذا اليوم', body: 'اختر يوماً آخر من الشريط')
+        else
+          for (final b in list) ...[
+            CardBox(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Column(
+                    children: [
+                      Text(timeLabel(b.time),
+                          style: const TextStyle(fontFamily: 'Tajawal', fontSize: 15, fontWeight: FontWeight.w700, color: Pal.green)),
+                      const SizedBox(height: 2),
+                      Text('${arNum(b.durationMin)} د', style: Txt.tiny),
+                    ],
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(b.patientName, style: Txt.h3),
+                        Text('${b.visitTypeName} - ${prettyPhone(b.patientPhone)}', style: Txt.tiny),
+                      ],
+                    ),
+                  ),
+                  StatusChip(status: b.status, small: true),
+                  const SizedBox(width: 8),
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_vert_rounded, size: 20, color: Pal.muted),
+                    color: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    onSelected: (v) async {
+                      if (v == 'done') {
+                        await repo.completeBooking(b);
+                        if (!context.mounted) return;
+                        showToast(context, 'تم تسجيل الزيارة');
+                      } else if (v == 'wa') {
+                        if (!context.mounted) return;
+                        Navigator.push(context, MaterialPageRoute(builder: (_) => WhatsAppPreviewPage(booking: b)));
+                      } else if (v == 'call') {
+                        await launchUrl(Uri.parse('tel:${prettyPhone(b.patientPhone)}'));
+                      } else if (v == 'cancel') {
+                        final ok = await confirmDialog(context,
+                            title: 'إلغاء الموعد', body: 'سيصل إشعار للمريض بإلغاء الموعد.', yes: 'إلغاء الموعد');
+                        if (!ok) return;
+                        await repo.cancelBooking(b, byDoctor: true);
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'done', child: Text('تمت الزيارة', style: TextStyle(fontFamily: 'Tajawal'))),
+                      PopupMenuItem(value: 'wa', child: Text('واتساب', style: TextStyle(fontFamily: 'Tajawal'))),
+                      PopupMenuItem(value: 'call', child: Text('اتصال', style: TextStyle(fontFamily: 'Tajawal'))),
+                      PopupMenuItem(value: 'cancel', child: Text('إلغاء الموعد', style: TextStyle(fontFamily: 'Tajawal', color: Pal.red))),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+      ],
+    );
+  }
+}
+
+class DoctorAdminPage extends StatefulWidget {
+  const DoctorAdminPage({super.key});
+  @override
+  State<DoctorAdminPage> createState() => _DoctorAdminPageState();
+}
+
+class _DoctorAdminPageState extends State<DoctorAdminPage> {
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    final c = repo.clinic;
+    final stats = repo.doctorStats;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CardBox(
+          color: Pal.green,
+          border: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(c.name, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white)),
+              const SizedBox(height: 4),
+              Text(c.doctor, style: TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, color: Colors.white.withValues(alpha: 0.85))),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  _MiniStat(label: 'اليوم', value: '${arNum(stats['today'])}'),
+                  _MiniStat(label: 'طلبات', value: '${arNum(stats['pending'])}'),
+                  _MiniStat(label: 'الأسبوع', value: '${arNum(stats['week'])}'),
+                  _MiniStat(label: 'التقييم', value: repo.averageRating == 0 ? '-' : repo.averageRating.toStringAsFixed(1)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        CardBox(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(repo.schedule.paused ? Icons.pause_circle_outline : Icons.play_circle_outline, color: repo.schedule.paused ? Pal.red : Pal.green),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(repo.schedule.paused ? 'الحجز متوقف' : 'الحجز مفتوح', style: Txt.h3),
+                    Text('إيقاف الاستقبال يمنع أي حجز جديد فوراً.', style: Txt.tiny),
+                  ],
+                ),
+              ),
+              Switch(
+                value: !repo.schedule.paused,
+                activeThumbColor: Pal.green,
+                onChanged: (v) => repo.setPaused(!v),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        _AdminTile(
+          icon: Icons.medical_information_outlined,
+          title: 'أنواع الزيارة',
+          subtitle: 'المدة والسعر لكل نوع',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VisitTypesAdminPage())),
+        ),
+        _AdminTile(
+          icon: Icons.calendar_month_outlined,
+          title: 'أيام وساعات العمل',
+          subtitle: 'أيام الأسبوع ومواعيد الفتح والإغلاق',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HoursAdminPage())),
+        ),
+        _AdminTile(
+          icon: Icons.timer_outlined,
+          title: 'مدة الكشف',
+          subtitle: 'المدة الافتراضية للمواعيد',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DurationAdminPage())),
+        ),
+        _AdminTile(
+          icon: Icons.storefront_outlined,
+          title: 'بيانات العيادة',
+          subtitle: 'الاسم والعنوان والتليفون والمواعيد',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ClinicDataAdminPage())),
+        ),
+        _AdminTile(
+          icon: Icons.lock_outline_rounded,
+          title: 'كلمة مرور الطبيب',
+          subtitle: 'تغيير كلمة الدخول',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangePasswordPage())),
+        ),
+      ],
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  const _MiniStat({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(value, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white)),
+          Text(label, style: TextStyle(fontFamily: 'Tajawal', fontSize: 11.5, color: Colors.white.withValues(alpha: 0.8))),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdminTile extends StatelessWidget {
+  const _AdminTile({required this.icon, required this.title, required this.subtitle, required this.onTap});
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: CardBox(
+        onTap: onTap,
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(color: Pal.creamDeep, borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, size: 20, color: Pal.green),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: Txt.h3),
+                  Text(subtitle, style: Txt.tiny),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_left_rounded, size: 20, color: Pal.muted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class VisitTypesAdminPage extends StatelessWidget {
+  const VisitTypesAdminPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    final types = repo.visitTypes;
+    return ScreenFrame(
+      title: 'أنواع الزيارة',
+      subtitle: 'المدة والسعر لكل نوع',
+      onBack: () => Navigator.pop(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final t in types) ...[
+            CardBox(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(t.name, style: Txt.h3),
+                        const SizedBox(height: 2),
+                        Text('${arNum(t.durationMin)} دقيقة - ${arNum(t.price)} ج.م', style: Txt.small),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined, size: 20, color: Pal.green),
+                    onPressed: () => _edit(context, t),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, size: 20, color: Pal.red),
+                    onPressed: () async {
+                      final ok = await confirmDialog(context,
+                          title: 'حذف نوع الزيارة',
+                          body: 'سيتم إخفاء "${t.name}" من قائمة الحجز. الحجوزات القديمة تبقى كما هي.',
+                          yes: 'حذف');
+                      if (!ok) return;
+                      await repo.deleteVisitType(t.id);
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          const SizedBox(height: 6),
+          GhostButton(
+            label: 'إضافة نوع زيارة',
+            icon: Icons.add_rounded,
+            onTap: () => _edit(context, null),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _edit(BuildContext context, VisitType? existing) async {
+    final repo = App.repo;
+    final name = TextEditingController(text: existing?.name ?? '');
+    final dur = TextEditingController(text: '${existing?.durationMin ?? 20}');
+    final price = TextEditingController(text: '${existing?.price ?? 200}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(existing == null ? 'نوع زيارة جديد' : 'تعديل نوع الزيارة', style: Txt.h3),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const FieldLabel('الاسم'),
+              AppInput(controller: name, hint: 'كشف'),
+              const SizedBox(height: 12),
+              const FieldLabel('المدة بالدقائق'),
+              AppInput(controller: dur, hint: '20', keyboard: TextInputType.number),
+              const SizedBox(height: 12),
+              const FieldLabel('السعر بالجنيه'),
+              AppInput(controller: price, hint: '300', keyboard: TextInputType.number),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء', style: TextStyle(fontFamily: 'Tajawal', color: Pal.muted))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ', style: TextStyle(fontFamily: 'Tajawal', color: Pal.green, fontWeight: FontWeight.w700))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final t = VisitType(
+      id: existing?.id ?? newId('vt'),
+      name: name.text.trim().isEmpty ? 'زيارة' : name.text.trim(),
+      durationMin: int.tryParse(dur.text.trim()) ?? 20,
+      price: int.tryParse(price.text.trim()) ?? 0,
+      sort: existing?.sort ?? repo.visitTypes.length + 1,
+      active: true,
+    );
+    await repo.saveVisitType(t);
+  }
+}
+
+class HoursAdminPage extends StatefulWidget {
+  const HoursAdminPage({super.key});
+  @override
+  State<HoursAdminPage> createState() => _HoursAdminPageState();
+}
+
+class _HoursAdminPageState extends State<HoursAdminPage> {
+  late WorkingSchedule _s;
+
+  @override
+  void initState() {
+    super.initState();
+    _s = App.repo.schedule;
+  }
+
+  Future<void> _pickTime(int weekday, bool isOpen) async {
+    final h = _s.days[weekday]!;
+    final current = isOpen ? h.open : h.close;
+    final parts = current.split(':');
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
+      builder: (ctx, child) => MediaQuery(
+        data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked == null) return;
+    setState(() {
+      final value = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+      if (isOpen) {
+        h.open = value;
+      } else {
+        h.close = value;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    final offDays = List.generate(14, (i) => DateTime.now().add(Duration(days: i)));
+    return ScreenFrame(
+      title: 'أيام وساعات العمل',
+      subtitle: 'حدد الأيام ومواعيد الفتح والإغلاق',
+      onBack: () => Navigator.pop(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var wd = 6; wd <= 7; wd++) _dayRow(wd),
+          for (var wd = 1; wd <= 5; wd++) _dayRow(wd),
+          const SizedBox(height: 16),
+          Text('إغلاق أيام محددة', style: Txt.h3),
+          const SizedBox(height: 4),
+          Text('مثل الأجازات أو الأعياد. اليوم المغلق لا يظهر مواعيد.', style: Txt.tiny),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final d in offDays)
+                InkWell(
+                  onTap: () => setState(() {
+                    final k = dayKey(d);
+                    if (_s.offDays.contains(k)) {
+                      _s.offDays.remove(k);
+                    } else {
+                      _s.offDays.add(k);
+                    }
+                  }),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: _s.offDays.contains(dayKey(d)) ? Pal.redSoft : Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _s.offDays.contains(dayKey(d)) ? Pal.red : Pal.line),
+                    ),
+                    child: Text(
+                      '${weekdayAr[d.weekday]} ${arNum(d.day)}',
+                      style: TextStyle(
+                        fontFamily: 'Tajawal',
+                        fontSize: 12.5,
+                        color: _s.offDays.contains(dayKey(d)) ? Pal.red : Pal.ink,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          PrimaryButton(
+            label: 'حفظ التعديلات',
+            onTap: () async {
+              await repo.saveSchedule(_s);
+              if (!context.mounted) return;
+              showToast(context, 'تم حفظ ساعات العمل');
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dayRow(int wd) {
+    final h = _s.days[wd]!;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: CardBox(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            SizedBox(width: 64, child: Text(weekdayAr[wd], style: Txt.h3)),
+            Switch(
+              value: !h.closed,
+              activeThumbColor: Pal.green,
+              onChanged: (v) => setState(() => h.closed = !v),
+            ),
+            const Spacer(),
+            if (!h.closed) ...[
+              InkWell(
+                onTap: () => _pickTime(wd, true),
+                child: _TimeChip(label: 'من', value: timeLabel(h.open)),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: () => _pickTime(wd, false),
+                child: _TimeChip(label: 'إلى', value: timeLabel(h.close)),
+              ),
+            ] else
+              Text('مغلق', style: Txt.small),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TimeChip extends StatelessWidget {
+  const _TimeChip({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(color: Pal.cream, borderRadius: BorderRadius.circular(10), border: Border.all(color: Pal.line)),
+      child: Row(
+        children: [
+          Text('$label ', style: Txt.tiny),
+          Text(value, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13, fontWeight: FontWeight.w700, color: Pal.ink)),
+        ],
+      ),
+    );
+  }
+}
+
+class DurationAdminPage extends StatefulWidget {
+  const DurationAdminPage({super.key});
+  @override
+  State<DurationAdminPage> createState() => _DurationAdminPageState();
+}
+
+class _DurationAdminPageState extends State<DurationAdminPage> {
+  int _duration = 20;
+
+  @override
+  void initState() {
+    super.initState();
+    final t = App.repo.activeVisitTypes;
+    if (t.isNotEmpty) _duration = t.first.durationMin;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    final today = dayKey(DateTime.now());
+    final slots = repo.slotsFor(today, _duration);
+    return ScreenFrame(
+      title: 'مدة الكشف',
+      subtitle: 'المدة التي يبني عليها النظام المواعيد',
+      onBack: () => Navigator.pop(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CardBox(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('مدة الزيارة', style: Txt.h3),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final m in [10, 15, 20, 25, 30, 45])
+                      InkWell(
+                        onTap: () => setState(() => _duration = m),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 62,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: _duration == m ? Pal.green : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: _duration == m ? Pal.green : Pal.line),
+                          ),
+                          child: Text(
+                            arNum(m),
+                            style: TextStyle(
+                              fontFamily: 'Tajawal',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: _duration == m ? Colors.white : Pal.ink,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text('المدة الحالية: ${arNum(_duration)} دقيقة. عدد المواعيد المتاحة اليوم: ${arNum(slots.length)}.',
+                    style: Txt.small),
+                const SizedBox(height: 14),
+                PrimaryButton(
+                  label: 'حفظ',
+                  onTap: () async {
+                    for (final t in repo.visitTypes) {
+                      if (t.durationMin != _duration) {
+                        t.durationMin = _duration;
+                        await repo.saveVisitType(t);
+                      }
+                    }
+                    if (!context.mounted) return;
+                    showToast(context, 'تم تحديث مدة الزيارة لكل الأنواع');
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          CardBox(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('أوقات اليوم', style: Txt.h3),
+                const SizedBox(height: 10),
+                if (slots.isEmpty)
+                  Text('لا توجد أوقات متاحة اليوم (يوم مغلق أو مكتمل).', style: Txt.small)
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [for (final s in slots) Chip(label: Text(timeLabel(s), style: const TextStyle(fontFamily: 'Tajawal', fontSize: 12)))],
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ClinicDataAdminPage extends StatefulWidget {
+  const ClinicDataAdminPage({super.key});
+  @override
+  State<ClinicDataAdminPage> createState() => _ClinicDataAdminPageState();
+}
+
+class _ClinicDataAdminPageState extends State<ClinicDataAdminPage> {
+  late final TextEditingController _name;
+  late final TextEditingController _doctor;
+  late final TextEditingController _t1;
+  late final TextEditingController _t2;
+  late final TextEditingController _address;
+  late final TextEditingController _map;
+  late final TextEditingController _p1;
+  late final TextEditingController _p2;
+  late final TextEditingController _hours;
+  late final TextEditingController _wa;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = App.repo.clinic;
+    _name = TextEditingController(text: c.name);
+    _doctor = TextEditingController(text: c.doctor);
+    _t1 = TextEditingController(text: c.title1);
+    _t2 = TextEditingController(text: c.title2);
+    _address = TextEditingController(text: c.address);
+    _map = TextEditingController(text: c.mapUrl);
+    _p1 = TextEditingController(text: c.phone1);
+    _p2 = TextEditingController(text: c.phone2);
+    _hours = TextEditingController(text: c.hoursText);
+    _wa = TextEditingController(text: c.whatsapp);
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_name, _doctor, _t1, _t2, _address, _map, _p1, _p2, _hours, _wa]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    return ScreenFrame(
+      title: 'بيانات العيادة',
+      subtitle: 'تظهر للجميع في التطبيق',
+      onBack: () => Navigator.pop(context),
+      maxWidth: 720,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CardBox(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const FieldLabel('اسم العيادة'),
+                AppInput(controller: _name),
+                const SizedBox(height: 14),
+                const FieldLabel('اسم الطبيب'),
+                AppInput(controller: _doctor),
+                const SizedBox(height: 14),
+                const FieldLabel('اللقب العلمي'),
+                AppInput(controller: _t1),
+                const SizedBox(height: 14),
+                const FieldLabel('التخصص'),
+                AppInput(controller: _t2),
+                const SizedBox(height: 14),
+                const FieldLabel('العنوان'),
+                AppInput(controller: _address, maxLines: 3),
+                const SizedBox(height: 14),
+                const FieldLabel('رابط الخريطة'),
+                AppInput(controller: _map),
+                const SizedBox(height: 14),
+                const FieldLabel('تليفون ١'),
+                AppInput(controller: _p1, keyboard: TextInputType.phone),
+                const SizedBox(height: 14),
+                const FieldLabel('تليفون ٢'),
+                AppInput(controller: _p2, keyboard: TextInputType.phone),
+                const SizedBox(height: 14),
+                const FieldLabel('مواعيد العمل (نص يظهر للمرضى)'),
+                AppInput(controller: _hours, maxLines: 2),
+                const SizedBox(height: 14),
+                const FieldLabel('رقم واتساب'),
+                AppInput(controller: _wa, keyboard: TextInputType.phone),
+                const SizedBox(height: 18),
+                PrimaryButton(
+                  label: 'حفظ',
+                  onTap: () async {
+                    final c = repo.clinic
+                      ..name = _name.text.trim()
+                      ..doctor = _doctor.text.trim()
+                      ..title1 = _t1.text.trim()
+                      ..title2 = _t2.text.trim()
+                      ..address = _address.text.trim()
+                      ..mapUrl = _map.text.trim()
+                      ..phone1 = _p1.text.trim()
+                      ..phone2 = _p2.text.trim()
+                      ..hoursText = _hours.text.trim()
+                      ..whatsapp = _wa.text.trim();
+                    await repo.saveClinic(c);
+                    if (!context.mounted) return;
+                    showToast(context, 'تم حفظ بيانات العيادة');
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ChangePasswordPage extends StatefulWidget {
+  const ChangePasswordPage({super.key});
+  @override
+  State<ChangePasswordPage> createState() => _ChangePasswordPageState();
+}
+
+class _ChangePasswordPageState extends State<ChangePasswordPage> {
+  final _old = TextEditingController();
+  final _new = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _old.dispose();
+    _new.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScreenFrame(
+      title: 'كلمة مرور الطبيب',
+      onBack: () => Navigator.pop(context),
+      maxWidth: 520,
+      child: CardBox(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const FieldLabel('كلمة المرور الحالية'),
+            AppInput(controller: _old, obscure: true),
+            const SizedBox(height: 14),
+            const FieldLabel('كلمة المرور الجديدة'),
+            AppInput(controller: _new, obscure: true),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: const TextStyle(fontFamily: 'Tajawal', color: Pal.red, fontSize: 13.5)),
+            ],
+            const SizedBox(height: 18),
+            PrimaryButton(
+              label: 'حفظ',
+              onTap: () async {
+                final repo = App.repo;
+                final ok = await repo.loginDoctor(_old.text);
+                if (!ok) {
+                  setState(() => _error = 'كلمة المرور الحالية غير صحيحة');
+                  return;
+                }
+                if (_new.text.length < 4) {
+                  setState(() => _error = 'كلمة المرور الجديدة ٤ أحرف على الأقل');
+                  return;
+                }
+                await repo.setDoctorPassword(_new.text);
+                if (!context.mounted) return;
+                showToast(context, 'تم تغيير كلمة المرور');
+                Navigator.pop(context);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

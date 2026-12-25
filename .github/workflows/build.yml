@@ -1,0 +1,96 @@
+name: build
+
+# Manual only: one build per round, no minutes spent on every push.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk-and-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Packages
+        run: flutter pub get
+
+      - name: SQLite for the browser
+        run: dart run sqflite_common_ffi_web:setup
+
+      - name: Build APK
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Align and sign the APK
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_B64:-}" ]; then
+            echo "No keystore secret: publishing the Gradle-signed APK as-is."
+            cp build/app/outputs/flutter-apk/app-release.apk clinic-abdelhafez.apk
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/app.jks"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BT/zipalign" -p -f 4 build/app/outputs/flutter-apk/app-release.apk aligned.apk
+          "$BT/apksigner" sign \
+            --ks "$RUNNER_TEMP/app.jks" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$KEYSTORE_PASS" \
+            --key-pass "pass:$KEY_PASS" \
+            --out clinic-abdelhafez.apk aligned.apk
+          "$BT/apksigner" verify --print-certs clinic-abdelhafez.apk
+          rm -f "$RUNNER_TEMP/app.jks"
+          ls -l clinic-abdelhafez.apk
+
+      - name: Build web
+        run: flutter build web --release
+
+      - name: Put the APK next to the web build
+        run: cp clinic-abdelhafez.apk build/web/clinic-abdelhafez.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: build/web
+
+      - name: Publish the APK as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          COUNT=$(gh api "repos/${{ github.repository }}/releases?per_page=100" --jq '[.[] | select(.tag_name | startswith("apk-"))] | length')
+          N=$((COUNT + 1))
+          gh release create "apk-$N" clinic-abdelhafez.apk \
+            --title "عيادة د محمد عبدالحافظ - APK $N" \
+            --notes "نسخة أندرويد من تطبيق حجز العيادة. اسم التطبيق على الجهاز: عيادة د محمد عبدالحافظ."
+
+      - name: Deploy the web app to Cloudflare Pages
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CF_API_TOKEN:-}" ]; then
+            echo "Cloudflare token not set yet - skipping the Pages deploy."
+            exit 0
+          fi
+          npx --yes wrangler@3 pages deploy build/web \
+            --project-name=dr-mohamed-clinic \
+            --branch=main \
+            --commit-dirty=true
