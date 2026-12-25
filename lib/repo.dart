@@ -625,7 +625,14 @@ class AppRepo extends ChangeNotifier {
   }
 
   Future<void> logoutPatient() async {
+    final was = patient;
     patient = null;
+    if (was != null) {
+      // The visits on screen belong to the account: drop the remembered phone
+      // so nothing of them stays visible after the session ends.
+      guestPhone = '';
+      await _setSetting('guest_phone', '');
+    }
     await _setSetting('patient_phone', '');
     notifyListeners();
   }

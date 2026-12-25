@@ -127,7 +127,19 @@ class _DoctorShellState extends State<DoctorShell> {
         label: 'خروج',
         icon: Icons.logout_rounded,
         color: Pal.red,
-        onTap: () => repo.logoutDoctor(),
+        onTap: () async {
+          final ok = await confirmDialog(
+            context,
+            title: 'تسجيل الخروج',
+            body: 'سيتم إنهاء جلسة الطبيب على هذا الجهاز.',
+            yes: 'خروج',
+            no: 'رجوع',
+          );
+          if (!ok) return;
+          repo.logoutDoctor();
+          if (!context.mounted) return;
+          await leaveApp(context);
+        },
       ),
       child: switch (_index) {
         0 => const DoctorRequestsPage(),
@@ -448,9 +460,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('أجندة اليوم', style: Txt.h2),
-        const SizedBox(height: 4),
-        Text('${dayLabel(parseDay(_day))}${closed ? ' - يوم مغلق' : ''}', style: Txt.small),
+        Text('${dayLabel(parseDay(_day))}${closed ? ' - يوم مغلق' : ''}', style: Txt.h3),
         const SizedBox(height: 14),
         DayStrip(selected: _day, durationMin: 20, onPick: (d) => setState(() => _day = d)),
         const SizedBox(height: 16),

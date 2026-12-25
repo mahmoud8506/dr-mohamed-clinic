@@ -27,16 +27,14 @@ class _MyVisitsPageState extends State<MyVisitsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(child: Text('مواعيدي', style: Txt.h1)),
-            GhostButton(
-              label: 'حجز جديد',
-              icon: Icons.add_rounded,
-              height: 42,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VisitTypePage())),
-            ),
-          ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: GhostButton(
+            label: 'حجز جديد',
+            icon: Icons.add_rounded,
+            height: 42,
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VisitTypePage())),
+          ),
         ),
         const SizedBox(height: 16),
         _Segmented(
@@ -342,8 +340,6 @@ class ClinicPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('العيادة', style: Txt.h1),
-        const SizedBox(height: 16),
         CardBox(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -389,8 +385,7 @@ class ClinicPage extends StatelessWidget {
 }
 
 class AccountPage extends StatefulWidget {
-  const AccountPage({super.key, required this.onDoctor});
-  final VoidCallback onDoctor;
+  const AccountPage({super.key});
 
   @override
   State<AccountPage> createState() => _AccountPageState();
@@ -436,8 +431,6 @@ class _AccountPageState extends State<AccountPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('حسابي', style: Txt.h1),
-        const SizedBox(height: 16),
         if (p != null)
           CardBox(
             child: Column(
@@ -471,9 +464,17 @@ class _AccountPageState extends State<AccountPage> {
                   icon: Icons.logout_rounded,
                   color: Pal.red,
                   onTap: () async {
+                    final ok = await confirmDialog(
+                      context,
+                      title: 'تسجيل الخروج',
+                      body: 'سيتم إنهاء الجلسة على هذا الجهاز. مواعيدك تبقى محفوظة.',
+                      yes: 'خروج',
+                      no: 'رجوع',
+                    );
+                    if (!ok) return;
                     await repo.logoutPatient();
                     if (!context.mounted) return;
-                    showToast(context, 'تم تسجيل الخروج');
+                    await leaveApp(context);
                   },
                 ),
               ],
@@ -522,21 +523,6 @@ class _AccountPageState extends State<AccountPage> {
               ],
             ),
           ),
-        const SizedBox(height: 16),
-        CardBox(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              const Icon(Icons.medical_services_outlined, size: 20, color: Pal.muted),
-              const SizedBox(width: 10),
-              Expanded(child: Text('هل أنت الطبيب؟', style: Txt.small)),
-              TextButton(
-                onPressed: widget.onDoctor,
-                child: const Text('دخول الطبيب', style: TextStyle(fontFamily: 'Tajawal', color: Pal.green, fontWeight: FontWeight.w700)),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }

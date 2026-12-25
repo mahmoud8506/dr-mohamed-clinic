@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemNavigator;
 
+import '../app.dart';
 import '../models.dart';
 import '../theme.dart';
 
@@ -743,4 +746,16 @@ class ScreenFrame extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// Leaving the session: on the phone the app closes, in the browser it goes
+/// back to the signed-out patient home. Never lands on another screen.
+Future<void> leaveApp(BuildContext context) async {
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    await SystemNavigator.pop();
+    return;
+  }
+  App.tab.value = 0;
+  Navigator.of(context).popUntil((r) => r.isFirst);
 }

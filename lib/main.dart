@@ -84,6 +84,15 @@ class PatientShell extends StatelessWidget {
           onTap: (i) => App.tab.value = i,
           title: titles[index],
           actions: [
+            IconButton(
+              tooltip: '',
+              splashRadius: 22,
+              icon: const Icon(Icons.lock_outline_rounded, size: 19, color: Pal.muted),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const DoctorLoginPage()),
+              ),
+            ),
             BellButton(
               badge: unread,
               onTap: () async {
@@ -112,12 +121,7 @@ class PatientShell extends StatelessWidget {
               ),
             1 => const MyVisitsPage(),
             2 => const ClinicPage(),
-            _ => AccountPage(
-                onDoctor: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const DoctorLoginPage()),
-                ),
-              ),
+            _ => const AccountPage(),
           },
         );
       },
