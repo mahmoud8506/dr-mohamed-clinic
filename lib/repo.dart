@@ -623,6 +623,18 @@ class AppRepo extends ChangeNotifier {
     await _reloadBookings();
   }
 
+  /// Visits that count as revenue: completed ones inside the day range.
+  List<Booking> revenueBetween(String fromDay, String toDay) {
+    final list = bookings
+        .where((b) => b.status == stCompleted && b.day.compareTo(fromDay) >= 0 && b.day.compareTo(toDay) <= 0)
+        .toList()
+      ..sort((a, b) {
+        final d = a.day.compareTo(b.day);
+        return d != 0 ? d : a.time.compareTo(b.time);
+      });
+    return list;
+  }
+
   /// A reminder for the day before: short, with the day, the time and the
   /// reference so she can find it.
   String reminderMessage(Booking b, ClinicInfo c) =>

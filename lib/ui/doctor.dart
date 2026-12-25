@@ -7,6 +7,7 @@ import '../models.dart';
 import '../theme.dart';
 import 'booking.dart';
 import 'common.dart';
+import 'revenue.dart';
 import 'visits.dart';
 
 class DoctorLoginPage extends StatefulWidget {
@@ -680,6 +681,12 @@ class _DoctorAdminPageState extends State<DoctorAdminPage> {
           title: 'بيانات العيادة',
           subtitle: 'الاسم والعنوان والتليفون والمواعيد',
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ClinicDataAdminPage())),
+        ),
+        _AdminTile(
+          icon: Icons.payments_outlined,
+          title: 'إيراد العيادة',
+          subtitle: 'اليوم أو شهر أو فترة - مع تصدير PDF',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RevenuePage())),
         ),
         _AdminTile(
           icon: Icons.event_busy_outlined,
