@@ -12,6 +12,23 @@ import 'models.dart';
 /// local SQLite. A remote (Turso behind a Cloudflare Worker) store plugs in
 /// beside it later: rows already carry id / updated_at / deleted so a sync can
 /// diff instead of re-uploading.
+/// One line in the doctor's patients list.
+class PatientRow {
+  PatientRow({
+    required this.name,
+    required this.phone,
+    required this.visits,
+    required this.upcoming,
+    required this.lastDay,
+  });
+
+  String name;
+  final String phone;
+  int visits;
+  int upcoming;
+  String lastDay;
+}
+
 class AppRepo extends ChangeNotifier {
   late Database _db;
 
@@ -201,6 +218,52 @@ class AppRepo extends ChangeNotifier {
   }
 
   List<Booking> get waitlist => bookings.where((b) => b.status == stWaitlist).toList();
+
+  /// Every booking of one phone number, newest day first.
+  List<Booking> bookingsForPhone(String phone) {
+    final key = normalizePhone(phone);
+    final list = bookings.where((b) => b.patientPhone == key).toList()
+      ..sort((a, b) {
+        final d = b.day.compareTo(a.day);
+        return d != 0 ? d : b.time.compareTo(a.time);
+      });
+    return list;
+  }
+
+  /// One row per phone number the clinic has seen, newest name wins.
+  List<PatientRow> get patients {
+    final byPhone = <String, PatientRow>{};
+    for (final b in bookings) {
+      final key = b.patientPhone;
+      if (key.isEmpty) continue;
+      final row = byPhone[key];
+      final upcoming = b.when.isAfter(DateTime.now().subtract(const Duration(days: 1))) &&
+          (b.status == stAccepted || b.status == stPending || b.status == stArrived);
+      if (row == null) {
+        byPhone[key] = PatientRow(
+          name: b.patientName,
+          phone: key,
+          visits: 1,
+          upcoming: upcoming ? 1 : 0,
+          lastDay: b.day,
+        );
+      } else {
+        row.visits += 1;
+        if (upcoming) row.upcoming += 1;
+        if (b.day.compareTo(row.lastDay) > 0) {
+          row.lastDay = b.day;
+          row.name = b.patientName;
+        }
+      }
+    }
+    final list = byPhone.values.toList()
+      ..sort((a, b) {
+        final u = b.upcoming.compareTo(a.upcoming);
+        if (u != 0) return u;
+        return b.lastDay.compareTo(a.lastDay);
+      });
+    return list;
+  }
 
   List<Booking> bookingsOn(String day) {
     final list = bookings
@@ -552,7 +615,8 @@ class AppRepo extends ChangeNotifier {
   /// The patient is in the clinic. Keeps the booking in the day's list and
   /// still holds its slot, but the doctor can see at a glance who has arrived.
   Future<void> markArrived(Booking b) async {
-    await _db.update('bookings', {'status': stArrived, 'updated_at': nowIso()},
+    await _db.update('bookings',
+        {'status': stArrived, 'arrived_at': nowIso(), 'updated_at': nowIso()},
         where: 'id = ?', whereArgs: [b.id]);
     await _reloadBookings();
   }

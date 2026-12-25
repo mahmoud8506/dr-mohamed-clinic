@@ -180,6 +180,8 @@ class Booking {
     this.rating = 0,
     this.proposedDay = '',
     this.proposedTime = '',
+    this.additions = 0,
+    this.arrivedAt = '',
     this.createdAt = '',
   });
 
@@ -200,7 +202,13 @@ class Booking {
   int rating;
   String proposedDay;
   String proposedTime;
+  int additions;
+  String arrivedAt;
   String createdAt;
+
+  /// What the visit actually brings in: its price plus any additions the
+  /// doctor put on it.
+  int get total => (price ?? 0) + additions;
 
   DateTime get when => parseDay(day);
   bool get isActive =>
@@ -224,6 +232,8 @@ class Booking {
         'rating': rating,
         'proposed_day': proposedDay,
         'proposed_time': proposedTime,
+        'additions': additions,
+        'arrived_at': arrivedAt,
         'created_at': createdAt.isEmpty ? nowIso() : createdAt,
         'updated_at': nowIso(),
         'deleted': 0,
@@ -246,6 +256,8 @@ class Booking {
         doctorNote: (r['doctor_note'] ?? '') as String,
         rating: (r['rating'] as int?) ?? 0,
         proposedDay: (r['proposed_day'] ?? '') as String,
+        additions: (r['additions'] as int?) ?? 0,
+        arrivedAt: (r['arrived_at'] ?? '') as String,
         proposedTime: (r['proposed_time'] ?? '') as String,
         createdAt: (r['created_at'] ?? '') as String,
       );

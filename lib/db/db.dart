@@ -15,7 +15,7 @@ import '../models.dart';
 class Db {
   static Database? _db;
   static const dbName = 'clinic.db';
-  static const schemaVersion = 1;
+  static const schemaVersion = 2;
   static const salt = 'abdelhafez-clinic-v1';
 
   static String hashPass(String pass) => sha256.convert(utf8.encode('$salt|$pass')).toString();
@@ -29,14 +29,26 @@ class Db {
       databaseFactory = databaseFactoryFfiWeb;
       db = await databaseFactory.openDatabase(
         dbName,
-        options: OpenDatabaseOptions(version: schemaVersion, onCreate: _create),
+        options: OpenDatabaseOptions(version: schemaVersion, onCreate: _create, onUpgrade: _upgrade),
       );
     } else {
       final dir = await getDatabasesPath();
-      db = await openDatabase(p.join(dir, dbName), version: schemaVersion, onCreate: _create);
+      db = await openDatabase(p.join(dir, dbName),
+          version: schemaVersion, onCreate: _create, onUpgrade: _upgrade);
     }
     _db = db;
     return db;
+  }
+
+  /// v2 adds what the doctor's visit sheet needs: financial additions on a
+  /// visit, the moment a patient was marked as arrived, and a login username
+  /// on a patient record.
+  static Future<void> _upgrade(Database db, int from, int to) async {
+    if (from < 2) {
+      await db.execute('ALTER TABLE bookings ADD COLUMN additions INTEGER DEFAULT 0');
+      await db.execute('ALTER TABLE bookings ADD COLUMN arrived_at TEXT');
+      await db.execute('ALTER TABLE patients ADD COLUMN username TEXT');
+    }
   }
 
   static Future<void> _create(Database db, int version) async {
@@ -97,6 +109,7 @@ class Db {
       name TEXT,
       phone TEXT,
       pass_hash TEXT,
+      username TEXT,
       created_at TEXT,
       updated_at TEXT,
       deleted INTEGER DEFAULT 0
@@ -119,6 +132,8 @@ class Db {
       rating INTEGER,
       proposed_day TEXT,
       proposed_time TEXT,
+      additions INTEGER DEFAULT 0,
+      arrived_at TEXT,
       created_at TEXT,
       updated_at TEXT,
       deleted INTEGER DEFAULT 0

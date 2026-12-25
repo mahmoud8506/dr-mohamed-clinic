@@ -99,6 +99,7 @@ class _DoctorShellState extends State<DoctorShell> {
   static const _items = [
     NavItem(icon: Icons.inbox_outlined, label: 'طلبات الحجز'),
     NavItem(icon: Icons.today_outlined, label: 'أجندة اليوم'),
+    NavItem(icon: Icons.people_alt_outlined, label: 'المرضى'),
     NavItem(icon: Icons.tune_rounded, label: 'إدارة العيادة'),
   ];
 
@@ -106,7 +107,7 @@ class _DoctorShellState extends State<DoctorShell> {
   Widget build(BuildContext context) {
     final repo = App.repo;
     final pending = repo.pendingRequests.length;
-    final titles = ['طلبات الحجز', 'أجندة اليوم', 'إدارة العيادة'];
+    final titles = ['طلبات الحجز', 'أجندة اليوم', 'المرضى', 'إدارة العيادة'];
     return AppShell(
       items: _items,
       index: _index,
@@ -144,6 +145,7 @@ class _DoctorShellState extends State<DoctorShell> {
       child: switch (_index) {
         0 => const DoctorRequestsPage(),
         1 => const DoctorAgendaPage(),
+        2 => const DoctorPatientsPage(),
         _ => const DoctorAdminPage(),
       },
     );
@@ -454,7 +456,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
     final list = repo.bookingsOn(_day);
     final counted =
         list.where((b) => b.status == stAccepted || b.status == stCompleted || b.status == stArrived).toList();
-    final income = counted.fold<int>(0, (s, b) => s + (b.price ?? 0));
+    final income = counted.fold<int>(0, (s, b) => s + b.total);
     final noPrice = counted.where((b) => b.price == null).length;
     final closed = !repo.schedule.isOpenOn(parseDay(_day));
 
@@ -1309,7 +1311,7 @@ class PatientHistoryPage extends StatelessWidget {
     final done = visits
         .where((b) => b.status == stCompleted || b.status == stAccepted || b.status == stArrived)
         .toList();
-    final total = done.fold<int>(0, (s, b) => s + (b.price ?? 0));
+    final total = done.fold<int>(0, (s, b) => s + b.total);
     final noPrice = done.where((b) => b.price == null).length;
 
     return ScreenFrame(
@@ -1398,6 +1400,101 @@ class PatientHistoryPage extends StatelessWidget {
             ],
         ],
       ),
+    );
+  }
+}
+
+
+/// Everyone the clinic has seen, one card per phone number.
+class DoctorPatientsPage extends StatefulWidget {
+  const DoctorPatientsPage({super.key});
+
+  @override
+  State<DoctorPatientsPage> createState() => _DoctorPatientsPageState();
+}
+
+class _DoctorPatientsPageState extends State<DoctorPatientsPage> {
+  final _search = TextEditingController();
+  String _q = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = App.repo.patients;
+    final q = _q.trim();
+    final list = q.isEmpty
+        ? all
+        : all
+            .where((p) => p.name.contains(q) || p.phone.contains(normalizePhone(q)))
+            .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppInput(
+          controller: _search,
+          hint: 'ابحث بالاسم أو الموبايل',
+          icon: Icons.search_rounded,
+          onChanged: (v) => setState(() => _q = v),
+        ),
+        const SizedBox(height: 14),
+        if (list.isEmpty)
+          const EmptyState(
+              icon: Icons.people_outline_rounded,
+              title: 'لا مرضى بعد',
+              body: 'كل من يحجز موعداً - من التطبيق أو حجز سريع - يظهر هنا')
+        else
+          for (final p in list) ...[
+            CardBox(
+              padding: const EdgeInsets.all(14),
+              child: InkWell(
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => PatientHistoryPage(name: p.name, phone: p.phone)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(color: Pal.greenSoft, borderRadius: BorderRadius.circular(12)),
+                      child: const Icon(Icons.person_outline_rounded, color: Pal.green, size: 21),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(p.name, style: Txt.h3),
+                          const SizedBox(height: 2),
+                          Text(prettyPhone(p.phone), style: Txt.tiny),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text('${arNum(p.visits)} زيارة', style: Txt.tiny),
+                        if (p.upcoming > 0)
+                          Text('${arNum(p.upcoming)} قادمة',
+                              style: const TextStyle(
+                                  fontFamily: 'Tajawal', fontSize: 11, color: Pal.green, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.chevron_left_rounded, size: 18, color: Pal.muted),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+      ],
     );
   }
 }
