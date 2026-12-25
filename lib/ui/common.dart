@@ -335,11 +335,20 @@ class _ArrivalCountdownState extends State<ArrivalCountdown> {
     super.dispose();
   }
 
+  /// The newest copy of her booking, so a change made elsewhere on the phone
+  /// shows up on the next tick without the whole page rebuilding.
+  Booking get _b {
+    for (final x in App.repo.bookings) {
+      if (x.id == widget.booking.id) return x;
+    }
+    return widget.booking;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final text = arrivalCountdown(widget.booking);
+    final text = arrivalCountdown(_b);
     if (text == null) return const SizedBox.shrink();
-    final late = (minutesUntilAppointment(widget.booking) ?? 0) < 0;
+    final late = (minutesUntilAppointment(_b) ?? 0) < 0;
     final color = widget.color ?? (late ? Pal.red : Pal.green);
     return Padding(
       padding: const EdgeInsets.only(top: 6),
@@ -394,9 +403,18 @@ class _QueuePositionState extends State<QueuePosition> {
     super.dispose();
   }
 
+  /// The newest copy of her booking, so her place follows the queue as it
+  /// moves, without her refreshing anything.
+  Booking get _b {
+    for (final x in App.repo.bookings) {
+      if (x.id == widget.booking.id) return x;
+    }
+    return widget.booking;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final line = App.repo.queueLine(widget.booking);
+    final line = App.repo.queueLine(_b);
     if (line == null) return const SizedBox.shrink();
     final color = widget.color ?? Pal.green;
     return Padding(
