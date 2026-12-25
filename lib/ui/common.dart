@@ -173,6 +173,11 @@ class StatusChip extends StatelessWidget {
         fg = Pal.amber;
         bg = Pal.amberSoft;
         break;
+      case stArrived:
+        label = 'وصلت العيادة';
+        fg = Pal.green;
+        bg = Pal.greenSoft;
+        break;
       case stCompleted:
         label = 'تمت الزيارة';
         fg = Pal.muted;

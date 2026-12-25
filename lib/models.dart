@@ -7,6 +7,7 @@ const String stDeclined = 'declined';
 const String stCancelled = 'cancelled';
 const String stReschedule = 'reschedule';
 const String stCompleted = 'completed';
+const String stArrived = 'arrived';
 const String stWaitlist = 'waitlist';
 
 const List<String> weekdayAr = ['', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
@@ -191,7 +192,8 @@ class Booking {
   String createdAt;
 
   DateTime get when => parseDay(day);
-  bool get isActive => status == stPending || status == stAccepted || status == stReschedule;
+  bool get isActive =>
+      status == stPending || status == stAccepted || status == stReschedule || status == stArrived;
 
   Map<String, Object?> toRow() => {
         'id': id,

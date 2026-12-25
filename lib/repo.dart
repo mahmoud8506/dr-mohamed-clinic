@@ -192,7 +192,7 @@ class AppRepo extends ChangeNotifier {
 
   List<Booking> bookingsOn(String day) {
     final list = bookings
-        .where((b) => b.day == day && (b.status == stAccepted || b.status == stPending || b.status == stCompleted))
+        .where((b) => b.day == day && (b.status == stAccepted || b.status == stPending || b.status == stCompleted || b.status == stArrived))
         .toList();
     list.sort((a, b) => a.time.compareTo(b.time));
     return list;
@@ -529,6 +529,14 @@ class AppRepo extends ChangeNotifier {
     await _reloadBookings();
   }
 
+  /// The patient is in the clinic. Keeps the booking in the day's list and
+  /// still holds its slot, but the doctor can see at a glance who has arrived.
+  Future<void> markArrived(Booking b) async {
+    await _db.update('bookings', {'status': stArrived, 'updated_at': nowIso()},
+        where: 'id = ?', whereArgs: [b.id]);
+    await _reloadBookings();
+  }
+
   Future<void> completeBooking(Booking b) async {
     await _db.update(
       'bookings',
@@ -722,16 +730,17 @@ class AppRepo extends ChangeNotifier {
   Map<String, int> get doctorStats {
     final today = dayKey(DateTime.now());
     final weekEnd = dayKey(DateTime.now().add(const Duration(days: 7)));
-    final todays = bookings.where((b) => b.day == today && b.status == stAccepted).length;
+    final todays =
+        bookings.where((b) => b.day == today && (b.status == stAccepted || b.status == stArrived)).length;
     final pending = bookings.where((b) => b.status == stPending || b.status == stReschedule).length;
     final week = bookings
         .where((b) =>
             b.day.compareTo(today) >= 0 &&
             b.day.compareTo(weekEnd) <= 0 &&
-            (b.status == stAccepted || b.status == stPending))
+            (b.status == stAccepted || b.status == stPending || b.status == stArrived))
         .length;
     final income = bookings
-        .where((b) => b.day == today && (b.status == stAccepted || b.status == stCompleted))
+        .where((b) => b.day == today && (b.status == stAccepted || b.status == stCompleted || b.status == stArrived))
         .fold<int>(0, (sum, b) => sum + (b.price ?? 0));
     return {'today': todays, 'pending': pending, 'week': week, 'income': income};
   }

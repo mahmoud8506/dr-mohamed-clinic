@@ -241,7 +241,7 @@ class BookingCard extends StatelessWidget {
             const SizedBox(height: 12),
             Row(
               children: [
-                if (b.status == stPending || b.status == stAccepted) ...[
+                if (b.status == stPending || b.status == stAccepted || b.status == stArrived) ...[
                   Expanded(
                     child: GhostButton(
                       label: 'تعديل الموعد',
@@ -265,7 +265,7 @@ class BookingCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                 ],
-                if (b.status == stPending || b.status == stAccepted || b.status == stWaitlist)
+                if (b.status == stPending || b.status == stAccepted || b.status == stArrived || b.status == stWaitlist)
                   Expanded(
                     child: GhostButton(
                       label: 'إلغاء',

@@ -452,7 +452,8 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
   Widget build(BuildContext context) {
     final repo = App.repo;
     final list = repo.bookingsOn(_day);
-    final counted = list.where((b) => b.status == stAccepted || b.status == stCompleted).toList();
+    final counted =
+        list.where((b) => b.status == stAccepted || b.status == stCompleted || b.status == stArrived).toList();
     final income = counted.fold<int>(0, (s, b) => s + (b.price ?? 0));
     final noPrice = counted.where((b) => b.price == null).length;
     final closed = !repo.schedule.isOpenOn(parseDay(_day));
@@ -541,7 +542,11 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                     color: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     onSelected: (v) async {
-                      if (v == 'done') {
+                      if (v == 'arrived') {
+                        await repo.markArrived(b);
+                        if (!context.mounted) return;
+                        showToast(context, 'تم تسجيل وصول المريضة');
+                      } else if (v == 'done') {
                         await repo.completeBooking(b);
                         if (!context.mounted) return;
                         showToast(context, 'تم تسجيل الزيارة');
@@ -558,6 +563,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                       }
                     },
                     itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'arrived', child: Text('وصلت العيادة', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'done', child: Text('تمت الزيارة', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'wa', child: Text('واتساب', style: TextStyle(fontFamily: 'Tajawal'))),
                       PopupMenuItem(value: 'call', child: Text('اتصال', style: TextStyle(fontFamily: 'Tajawal'))),
@@ -1297,7 +1303,9 @@ class PatientHistoryPage extends StatelessWidget {
         final d = b.day.compareTo(a.day);
         return d != 0 ? d : b.time.compareTo(a.time);
       });
-    final done = visits.where((b) => b.status == stCompleted || b.status == stAccepted).toList();
+    final done = visits
+        .where((b) => b.status == stCompleted || b.status == stAccepted || b.status == stArrived)
+        .toList();
     final total = done.fold<int>(0, (s, b) => s + (b.price ?? 0));
     final noPrice = done.where((b) => b.price == null).length;
 
