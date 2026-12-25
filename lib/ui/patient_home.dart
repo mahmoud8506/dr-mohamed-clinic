@@ -79,7 +79,9 @@ class PatientHomePage extends StatelessWidget {
                 icon: Icons.place_outlined,
                 value: c.address,
                 label: 'العنوان',
-                onTap: () => launchUrl(Uri.parse(c.mapUrl), mode: LaunchMode.externalApplication),
+                onTap: c.mapUrl.trim().isEmpty
+                    ? null
+                    : () => launchUrl(Uri.parse(c.mapUrl), mode: LaunchMode.externalApplication),
               ),
               const SizedBox(height: 18),
               PrimaryButton(
@@ -133,7 +135,12 @@ class PatientHomePage extends StatelessWidget {
           final wide = cc.maxWidth >= 700;
           final cards = [
             _QuickCard(icon: Icons.event_note_outlined, title: 'مواعيدي', body: 'كل حجوزاتك وحالتها', onTap: onVisits),
-            _QuickCard(icon: Icons.call_outlined, title: 'اتصل بالعيادة', body: '${c.phone1} و ${c.phone2}', onTap: () => launchUrl(Uri.parse('tel:${c.phone1}'))),
+            if (c.phone1.trim().isNotEmpty)
+              _QuickCard(
+                  icon: Icons.call_outlined,
+                  title: 'اتصل بالعيادة',
+                  body: '${c.phone1} و ${c.phone2}',
+                  onTap: () => launchUrl(Uri.parse('tel:${prettyPhone(c.phone1)}'))),
             _QuickCard(icon: Icons.location_on_outlined, title: 'العيادة', body: 'العنوان والمواعيد والخريطة', onTap: onClinic),
           ];
           if (wide) {

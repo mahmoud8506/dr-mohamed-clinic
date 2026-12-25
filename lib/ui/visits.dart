@@ -398,29 +398,31 @@ class ClinicPage extends StatelessWidget {
               const SizedBox(height: 16),
               KeyValueRow(icon: Icons.place_outlined, value: c.address, label: 'العنوان'),
               const SizedBox(height: 10),
-              KeyValueRow(
-                icon: Icons.map_outlined,
-                value: 'افتح الموقع على الخريطة',
-                onTap: () => launchUrl(Uri.parse(c.mapUrl), mode: LaunchMode.externalApplication),
-              ),
+              if (c.mapUrl.trim().isNotEmpty)
+                KeyValueRow(
+                  icon: Icons.map_outlined,
+                  value: 'افتح الموقع على الخريطة',
+                  onTap: () => launchUrl(Uri.parse(c.mapUrl), mode: LaunchMode.externalApplication),
+                ),
               const SizedBox(height: 10),
               KeyValueRow(
                 icon: Icons.call_outlined,
                 value: '${c.phone1} - ${c.phone2}',
                 label: 'تليفون',
-                onTap: () => launchUrl(Uri.parse('tel:${c.phone1}')),
+                onTap: c.phone1.trim().isEmpty ? null : () => launchUrl(Uri.parse('tel:${prettyPhone(c.phone1)}')),
               ),
               const SizedBox(height: 10),
               KeyValueRow(icon: Icons.access_time_rounded, value: c.hoursText, label: 'مواعيد العمل'),
               const SizedBox(height: 18),
-              PrimaryButton(
-                label: 'واتساب العيادة',
-                icon: Icons.chat_outlined,
-                onTap: () => launchUrl(
-                  Uri.parse(waLink(normalizePhone(c.whatsapp), 'السلام عليكم، أريد الاستفسار عن موعد في ${c.name}')),
-                  mode: LaunchMode.externalApplication,
+              if (c.whatsapp.trim().isNotEmpty)
+                PrimaryButton(
+                  label: 'واتساب العيادة',
+                  icon: Icons.chat_outlined,
+                  onTap: () => launchUrl(
+                    Uri.parse(waLink(normalizePhone(c.whatsapp), 'السلام عليكم، أريد الاستفسار عن موعد في ${c.name}')),
+                    mode: LaunchMode.externalApplication,
+                  ),
                 ),
-              ),
             ],
           ),
         ),
