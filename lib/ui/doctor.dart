@@ -147,6 +147,7 @@ class _DoctorShellState extends State<DoctorShell> {
         const SizedBox(width: 6),
         const SyncButton(),
         const QuickSearchButton(),
+        const LogoutButton(),
         const SizedBox(width: 10),
       ],
       sidebarFooter: GhostButton(
@@ -175,6 +176,33 @@ class _DoctorShellState extends State<DoctorShell> {
               2 => const DoctorPatientsPage(),
               _ => const DoctorAdminPage(),
             },
+    );
+  }
+}
+
+/// Leaving the clinic side from anywhere: the header carries it the way it
+/// carries the bell and the search. One confirmation, then the login screen.
+class LogoutButton extends StatelessWidget {
+  const LogoutButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: 'تسجيل الخروج',
+      icon: const Icon(Icons.logout_rounded, color: Pal.red),
+      onPressed: () async {
+        final ok = await confirmDialog(
+          context,
+          title: 'تسجيل الخروج',
+          body: 'سيتم إنهاء الجلسة على هذا الجهاز والرجوع لصفحة الدخول. بيانات العيادة تبقى كما هي.',
+          yes: 'خروج',
+          no: 'رجوع',
+        );
+        if (!ok) return;
+        // The session ends and the app goes to the login screen - it does not
+        // close, and it does not drop to the patient side.
+        await App.repo.logoutDoctor();
+      },
     );
   }
 }
