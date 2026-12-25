@@ -39,6 +39,12 @@ class AppRepo extends ChangeNotifier {
   List<AppNotification> notifications = [];
   Patient? patient;
   bool doctorIn = false;
+
+  /// 'doctor' or 'secretary' once someone signed in to the clinic side.
+  String staffRole = 'doctor';
+  List<StaffUser> staff = [];
+
+  bool get isSecretary => doctorIn && staffRole == 'secretary';
   bool ready = false;
 
   /// Set when start-up failed, so the shell can say so instead of spinning.
@@ -101,6 +107,15 @@ class AppRepo extends ChangeNotifier {
   }
 
   Future<void> _loadSettings() async {
+    final st = await _getSetting('staff');
+    if (st != null && st.isNotEmpty) {
+      try {
+        final list = jsonDecode(st) as List;
+        staff = list.map((e) => StaffUser.fromJson(Map<String, Object?>.from(e as Map))).toList();
+      } catch (e) {
+        debugPrint('staff list unreadable: $e');
+      }
+    }
     final c = await _getSetting('clinic');
     if (c != null && c.isNotEmpty) {
       clinic = ClinicInfo.fromJson(Map<String, Object?>.from(jsonDecode(c) as Map));
@@ -890,18 +905,41 @@ class AppRepo extends ChangeNotifier {
     return stored == Db.hashPass('1234');
   }
 
-  Future<bool> loginDoctor(String pass) async {
+  /// Sign in to the clinic side: the clinic password is the doctor's own
+  /// entry, and a staff username/password gives that person's role.
+  Future<bool> loginDoctor(String pass, {String username = ''}) async {
     final stored = await _getSetting('doctor_pass');
-    if (stored == Db.hashPass(pass)) {
-      doctorIn = true;
-      notifyListeners();
-      return true;
+    final user = username.trim().toLowerCase();
+    if (user.isEmpty) {
+      if (stored == Db.hashPass(pass)) {
+        doctorIn = true;
+        staffRole = 'doctor';
+        notifyListeners();
+        return true;
+      }
+      return false;
     }
-    return false;
+    final match = staff.where((s) => s.username.toLowerCase() == user).toList();
+    if (match.isEmpty) return false;
+    final person = match.first;
+    if (person.passHash != Db.hashPass(pass)) return false;
+    doctorIn = true;
+    staffRole = person.role == 'doctor' ? 'doctor' : 'secretary';
+    notifyListeners();
+    return true;
+  }
+
+  String hashPassword(String pass) => Db.hashPass(pass);
+
+  Future<void> saveStaff(List<StaffUser> list) async {
+    staff = list;
+    await _setSetting('staff', jsonEncode([for (final s in list) s.toJson()]));
+    notifyListeners();
   }
 
   void logoutDoctor() {
     doctorIn = false;
+    staffRole = 'doctor';
     notifyListeners();
   }
 

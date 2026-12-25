@@ -19,12 +19,14 @@ class DoctorLoginPage extends StatefulWidget {
 }
 
 class _DoctorLoginPageState extends State<DoctorLoginPage> {
+  final _user = TextEditingController();
   final _pass = TextEditingController();
   String? _error;
   bool _busy = false;
 
   @override
   void dispose() {
+    _user.dispose();
     _pass.dispose();
     super.dispose();
   }
@@ -34,7 +36,7 @@ class _DoctorLoginPageState extends State<DoctorLoginPage> {
       _busy = true;
       _error = null;
     });
-    final ok = await App.repo.loginDoctor(_pass.text);
+    final ok = await App.repo.loginDoctor(_pass.text, username: _user.text);
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) {
@@ -68,6 +70,10 @@ class _DoctorLoginPageState extends State<DoctorLoginPage> {
               ),
             ),
             const SizedBox(height: 16),
+            Text('اسم المستخدم', style: Txt.h3),
+            const SizedBox(height: 10),
+            AppInput(controller: _user, hint: 'اتركه فارغاً لو انت الطبيب', icon: Icons.person_outline_rounded),
+            const SizedBox(height: 14),
             Text('كلمة المرور', style: Txt.h3),
             const SizedBox(height: 10),
             AppInput(controller: _pass, hint: '••••', obscure: true, icon: Icons.key_outlined),
@@ -108,16 +114,19 @@ class _DoctorShellState extends State<DoctorShell> {
   Widget build(BuildContext context) {
     final repo = App.repo;
     final pending = repo.pendingRequests.length;
-    final titles = ['طلبات الحجز', 'أجندة اليوم', 'المرضى', 'إدارة العيادة'];
+    final sec = repo.isSecretary;
+    final titles = sec ? const ['أجندة اليوم'] : const ['طلبات الحجز', 'أجندة اليوم', 'المرضى', 'إدارة العيادة'];
+    final items = sec ? const [NavItem(icon: Icons.today_outlined, label: 'أجندة اليوم')] : _items;
+    final index = _index >= titles.length ? 0 : _index;
     return AppShell(
-      items: _items,
-      index: _index,
+      items: items,
+      index: index,
       onTap: (i) => setState(() => _index = i),
-      title: titles[_index],
+      title: titles[index],
       brand: repo.clinic.name,
       brandSub: 'لوحة الطبيب',
       actions: [
-        if (_index == 0 && pending > 0)
+        if (!sec && index == 0 && pending > 0)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(color: Pal.amberSoft, borderRadius: BorderRadius.circular(20)),
@@ -143,12 +152,14 @@ class _DoctorShellState extends State<DoctorShell> {
           await leaveApp(context);
         },
       ),
-      child: switch (_index) {
-        0 => const DoctorRequestsPage(),
-        1 => const DoctorAgendaPage(),
-        2 => const DoctorPatientsPage(),
-        _ => const DoctorAdminPage(),
-      },
+      child: sec
+          ? const DoctorAgendaPage()
+          : switch (index) {
+              0 => const DoctorRequestsPage(),
+              1 => const DoctorAgendaPage(),
+              2 => const DoctorPatientsPage(),
+              _ => const DoctorAdminPage(),
+            },
     );
   }
 }
@@ -699,6 +710,12 @@ class _DoctorAdminPageState extends State<DoctorAdminPage> {
           title: 'سعة الموعد',
           subtitle: 'عدد المرضى في نفس الوقت',
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CapacityAdminPage())),
+        ),
+        _AdminTile(
+          icon: Icons.group_add_outlined,
+          title: 'حسابات الفريق',
+          subtitle: 'الطبيب والسكرتيرة - يوزر وباسورد',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffAdminPage())),
         ),
         _AdminTile(
           icon: Icons.lock_outline_rounded,
@@ -1796,6 +1813,147 @@ class _CapacityAdminPageState extends State<CapacityAdminPage> {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The people who can sign in to the clinic side, and what each of them sees.
+class StaffAdminPage extends StatefulWidget {
+  const StaffAdminPage({super.key});
+
+  @override
+  State<StaffAdminPage> createState() => _StaffAdminPageState();
+}
+
+class _StaffAdminPageState extends State<StaffAdminPage> {
+  Future<void> _add() async {
+    final repo = App.repo;
+    final name = TextEditingController();
+    final user = TextEditingController();
+    final pass = TextEditingController();
+    var role = 'secretary';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(ctx).viewInsets.bottom),
+        child: StatefulBuilder(
+          builder: (ctx, setSheet) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('حساب جديد', style: Txt.h3),
+              const SizedBox(height: 14),
+              const FieldLabel('الاسم'),
+              AppInput(controller: name, hint: 'اسم الشخص'),
+              const SizedBox(height: 12),
+              const FieldLabel('اسم المستخدم'),
+              AppInput(controller: user, hint: 'بالحروف الإنجليزية'),
+              const SizedBox(height: 12),
+              const FieldLabel('كلمة المرور'),
+              AppInput(controller: pass, hint: '••••', obscure: true),
+              const SizedBox(height: 12),
+              const FieldLabel('الدور'),
+              DropdownButtonFormField<String>(
+                value: role,
+                items: const [
+                  DropdownMenuItem(value: 'secretary', child: Text('سكرتيرة - أجندة اليوم فقط', style: TextStyle(fontFamily: 'Tajawal'))),
+                  DropdownMenuItem(value: 'doctor', child: Text('طبيب - كل الصفحات', style: TextStyle(fontFamily: 'Tajawal'))),
+                ],
+                onChanged: (v) => setSheet(() => role = v ?? role),
+                decoration: const InputDecoration(),
+              ),
+              const SizedBox(height: 18),
+              PrimaryButton(
+                label: 'حفظ',
+                onTap: () async {
+                  final n = name.text.trim();
+                  final u = user.text.trim().toLowerCase();
+                  final pw = pass.text;
+                  if (n.isEmpty || u.isEmpty || pw.isEmpty) {
+                    showToast(ctx, 'اكتب الاسم واسم المستخدم وكلمة المرور');
+                    return;
+                  }
+                  if (repo.staff.any((s) => s.username.toLowerCase() == u)) {
+                    showToast(ctx, 'اسم المستخدم مستعمل');
+                    return;
+                  }
+                  final list = [
+                    ...repo.staff,
+                    StaffUser(name: n, username: u, passHash: repo.hashPassword(pw), role: role),
+                  ];
+                  await repo.saveStaff(list);
+                  if (!ctx.mounted) return;
+                  Navigator.pop(ctx);
+                  if (!mounted) return;
+                  setState(() {});
+                  showToast(context, 'تمت إضافة الحساب');
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = App.repo;
+    return ScreenFrame(
+      title: 'حسابات الفريق',
+      subtitle: 'الطبيب والسكرتيرة',
+      onBack: () => Navigator.pop(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('السكرتيرة بتشوف «أجندة اليوم» بس: تسجل وصول المريضة وتتم الزيارة، ومش بتشوف الأسعار ولا الإعدادات.',
+              style: Txt.small),
+          const SizedBox(height: 14),
+          for (final s in repo.staff) ...[
+            CardBox(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(s.name, style: Txt.h3),
+                        const SizedBox(height: 2),
+                        Text('${s.username} - ${s.role == 'doctor' ? 'طبيب' : 'سكرتيرة'}', style: Txt.tiny),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline_rounded, color: Pal.red, size: 20),
+                    onPressed: () async {
+                      final ok = await confirmDialog(context,
+                          title: 'حذف الحساب', body: 'هيتم منع ${s.name} من الدخول.', yes: 'حذف');
+                      if (!ok) return;
+                      final list = repo.staff.where((x) => x.username != s.username).toList();
+                      await repo.saveStaff(list);
+                      if (!mounted) return;
+                      setState(() {});
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (repo.staff.isEmpty) ...[
+            const EmptyState(
+                icon: Icons.group_outlined,
+                title: 'لا حسابات بعد',
+                body: 'أضف حساب السكرتيرة من هنا، وتدخل باسم المستخدم وكلمة المرور'),
+            const SizedBox(height: 12),
+          ],
+          GhostButton(label: 'إضافة حساب', icon: Icons.person_add_alt_1_outlined, onTap: _add),
         ],
       ),
     );

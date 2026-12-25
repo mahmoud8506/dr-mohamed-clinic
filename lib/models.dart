@@ -388,6 +388,26 @@ class WorkingSchedule {
   }
 }
 
+/// Someone who can sign in to the clinic side: the doctor, or the secretary
+/// who only sees the day's agenda.
+class StaffUser {
+  StaffUser({required this.name, required this.username, required this.passHash, this.role = 'secretary'});
+
+  String name;
+  String username;
+  String passHash;
+  String role; // 'doctor' أو 'secretary'
+
+  Map<String, Object?> toJson() => {'name': name, 'username': username, 'pass': passHash, 'role': role};
+
+  factory StaffUser.fromJson(Map<String, Object?> j) => StaffUser(
+        name: (j['name'] ?? '') as String,
+        username: (j['username'] ?? '') as String,
+        passHash: (j['pass'] ?? '') as String,
+        role: (j['role'] ?? 'secretary') as String,
+      );
+}
+
 class ClinicInfo {
   ClinicInfo({
     this.name = 'عيادة د محمد عبدالحافظ',
