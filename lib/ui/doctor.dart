@@ -657,6 +657,9 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
           ],
         ),
         Builder(builder: (_) {
+          // The queue is today's queue. On any other day the counters would be
+          // describing a different day than the cards under them.
+          if (_day != dayKey(DateTime.now())) return const SizedBox.shrink();
           final due = list.where((b) => b.status == stArrived && repo.timeHasCome(b)).length;
           final early = list.where(repo.waitingForHerTime).length;
           final late = repo.lateToday.length;

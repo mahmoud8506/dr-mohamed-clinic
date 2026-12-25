@@ -683,8 +683,11 @@ class AppRepo extends ChangeNotifier {
     return minutesOf(b.time) <= now.hour * 60 + now.minute;
   }
 
-  /// Arrived and waiting for her hour to come.
-  bool waitingForHerTime(Booking b) => b.status == stArrived && !timeHasCome(b);
+  /// Arrived and waiting for her hour to come. This only means anything on
+  /// today's list: a booking on another day is never "waiting for her hour" on
+  /// the screen you are looking at.
+  bool waitingForHerTime(Booking b) =>
+      b.status == stArrived && b.day == dayKey(DateTime.now()) && !timeHasCome(b);
 
   List<Booking> upcomingFor(String phone) {
     final today = dayKey(DateTime.now());
@@ -1161,11 +1164,15 @@ class AppRepo extends ChangeNotifier {
     await _log(b, 'arrived', detail: late ? 'وصلت متأخرة - آخر الدور' : '');
   }
 
-  /// Arrived more than ten minutes after her booked hour.
+  /// Arrived more than ten minutes after her booked hour - on the day of the
+  /// booking. Marking someone arrived on another day's list is not lateness,
+  /// and comparing clocks across two different days is what produced
+  /// «ميعادها لسه ما جاء» and «وصلت متأخرة» on the same card.
   bool _isLateArrival(Booking b, String arrivedIso) {
     if (b.time.isEmpty) return false;
     final at = DateTime.tryParse(arrivedIso)?.toLocal();
     if (at == null) return false;
+    if (dayKey(at) != b.day) return false;
     return at.hour * 60 + at.minute > minutesOf(b.time) + 10;
   }
 
