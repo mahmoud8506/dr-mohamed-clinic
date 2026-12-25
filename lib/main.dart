@@ -8,6 +8,7 @@ import 'models.dart';
 import 'notifications.dart';
 import 'repo.dart';
 import 'theme.dart';
+import 'ui/backup.dart';
 import 'ui/booking.dart';
 import 'ui/common.dart';
 import 'ui/doctor.dart';
@@ -21,6 +22,8 @@ Future<void> main() async {
   // Start loading, but never hold the first frame on it: the shell shows a
   // spinner (or the start-up error) while the database opens.
   ClinicNotifications.onOpen = () => App.tab.value = 1;
+  ClinicNotifications.onBackup = () => App.openBackup = true;
+  ClinicNotifications.onReady = () => App.repo.rescheduleBackup();
   unawaited(ClinicNotifications.init());
   unawaited(App.repo.init());
   runApp(const ClinicApp());
@@ -35,6 +38,7 @@ class ClinicApp extends StatelessWidget {
       title: 'عيادة د محمد عبدالحافظ',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      navigatorKey: App.navKey,
       locale: const Locale('ar'),
       supportedLocales: const [Locale('ar')],
       localizationsDelegates: const [
@@ -59,6 +63,17 @@ class _RootPageState extends State<RootPage> {
   /// remembered; a guest choice is not, so the entry screen comes back next
   /// time and the clinic side stays reachable.
   bool _guest = false;
+
+  /// A tapped backup reminder lands on the backup screen, not just the shell.
+  void _openBackupIfAsked() {
+    if (!App.openBackup) return;
+    App.openBackup = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final nav = App.navKey.currentState;
+      if (nav == null) return;
+      nav.push(MaterialPageRoute(builder: (_) => const BackupPage()));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -92,7 +107,10 @@ class _RootPageState extends State<RootPage> {
             body: Center(child: CircularProgressIndicator(color: Pal.green)),
           );
         }
-        if (App.repo.doctorIn) return const DoctorShell();
+        if (App.repo.doctorIn) {
+          _openBackupIfAsked();
+          return const DoctorShell();
+        }
         if (App.repo.patient != null || _guest) return const PatientShell();
         return LoginPage(onGuest: () => setState(() => _guest = true));
       },

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
@@ -588,12 +589,19 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
         Builder(builder: (_) {
           final due = list.where((b) => b.status == stArrived && repo.timeHasCome(b)).length;
           final early = list.where(repo.waitingForHerTime).length;
-          if (due == 0 && early == 0) return const SizedBox.shrink();
+          final late = repo.lateToday.length;
+          if (due == 0 && early == 0 && late == 0) return const SizedBox.shrink();
           return Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(
-              'في الدور الآن ${arNum(due)} - وصلوا بدري ومستنيين ميعادهم ${arNum(early)}',
-              style: Txt.tiny,
+              [
+                'في الدور الآن ${arNum(due)}',
+                'وصلوا بدري ومستنيين ميعادهم ${arNum(early)}',
+                if (late > 0) 'متأخرة عن موعدها ${arNum(late)}',
+              ].join(' - '),
+              style: late > 0
+                  ? const TextStyle(fontFamily: 'Tajawal', fontSize: 11.5, color: Pal.red, fontWeight: FontWeight.w700)
+                  : Txt.tiny,
             ),
           );
         }),
@@ -660,6 +668,12 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                           ],
                         ),
                         Text('${b.visitTypeName} - ${prettyPhone(b.patientPhone)}', style: Txt.tiny),
+                        if (b.status == stAccepted && repo.lateToday.any((x) => x.id == b.id))
+                          Text(
+                            'متأخرة ${arNum(repo.lateMinutes(b))} دقيقة عن موعدها',
+                            style: const TextStyle(
+                                fontFamily: 'Tajawal', fontSize: 11, color: Pal.red, fontWeight: FontWeight.w700),
+                          ),
                         if (b.arrivedAt.isNotEmpty)
                           Text(
                             repo.waitingForHerTime(b)
@@ -856,6 +870,18 @@ class _DoctorAdminPageState extends State<DoctorAdminPage> {
           title: 'النسخ الاحتياطي',
           subtitle: 'نسخة من البيانات بره التطبيق',
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupPage())),
+        ),
+        _AdminTile(
+          icon: Icons.history_rounded,
+          title: 'سجل التغييرات',
+          subtitle: 'مين غيّر أو ألغى موعد وامتى',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangeLogPage())),
+        ),
+        _AdminTile(
+          icon: Icons.insights_rounded,
+          title: 'إحصائيات العيادة',
+          subtitle: 'نسبة الغياب ومتوسط الانتظار وأزحم الأوقات',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StatsPage())),
         ),
         _AdminTile(
           icon: Icons.lock_outline_rounded,
@@ -1459,7 +1485,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
               label: 'حفظ',
               onTap: () async {
                 final repo = App.repo;
-                final ok = await repo.loginDoctor(_old.text);
+                final ok = await repo.checkDoctorPassword(_old.text);
                 if (!ok) {
                   setState(() => _error = 'كلمة المرور الحالية غير صحيحة');
                   return;
@@ -1611,6 +1637,21 @@ class _DoctorPatientsPageState extends State<DoctorPatientsPage> {
   final _search = TextEditingController();
   String _q = '';
 
+  /// The patients list and every visit, as a file Excel opens.
+  Future<void> _export() async {
+    final path = await App.repo.exportVisitsFile();
+    if (!mounted) return;
+    if (path == null) {
+      showToast(context, 'التصدير بيطلع من تطبيق الموبايل');
+      return;
+    }
+    if (path == 'download') {
+      showToast(context, 'تم تنزيل الملف - افتحه بإكسل');
+      return;
+    }
+    await Share.shareXFiles([XFile(path)], text: 'قائمة المرضى والزيارات - عيادة د محمد عبدالحافظ');
+  }
+
   @override
   void dispose() {
     _search.dispose();
@@ -1630,11 +1671,19 @@ class _DoctorPatientsPageState extends State<DoctorPatientsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppInput(
-          controller: _search,
-          hint: 'ابحث بالاسم أو الموبايل',
-          icon: Icons.search_rounded,
-          onChanged: (v) => setState(() => _q = v),
+        Row(
+          children: [
+            Expanded(
+              child: AppInput(
+                controller: _search,
+                hint: 'ابحث بالاسم أو الموبايل',
+                icon: Icons.search_rounded,
+                onChanged: (v) => setState(() => _q = v),
+              ),
+            ),
+            const SizedBox(width: 10),
+            GhostButton(label: 'تصدير إكسل', icon: Icons.table_view_rounded, height: 46, onTap: _export),
+          ],
         ),
         const SizedBox(height: 14),
         if (list.isEmpty)
@@ -1707,6 +1756,7 @@ Future<void> showVisitEditSheet(BuildContext context, Booking b) async {
   var typeId = b.visitTypeId;
   final priceCtrl = TextEditingController(text: b.price?.toString() ?? '');
   final addCtrl = TextEditingController(text: b.additions == 0 ? '' : b.additions.toString());
+  final noteCtrl = TextEditingController(text: b.visitNote);
 
   await showModalBottomSheet<void>(
     context: context,
@@ -1740,6 +1790,9 @@ Future<void> showVisitEditSheet(BuildContext context, Booking b) async {
             const SizedBox(height: 14),
             const FieldLabel('إضافات مالية'),
             AppInput(controller: addCtrl, hint: 'مبلغ إضافي على سعر الزيارة', keyboard: TextInputType.number),
+            const SizedBox(height: 14),
+            const FieldLabel('ملاحظة الطبيب'),
+            AppInput(controller: noteCtrl, hint: 'ملاحظة قصيرة تفضل مع الزيارة في تاريخها', maxLines: 3),
             const SizedBox(height: 18),
             PrimaryButton(
               label: 'حفظ',
@@ -1755,6 +1808,9 @@ Future<void> showVisitEditSheet(BuildContext context, Booking b) async {
                   price: priceText.isEmpty ? null : int.tryParse(priceText),
                   additions: int.tryParse(addCtrl.text.trim()) ?? 0,
                 );
+                if (noteCtrl.text.trim() != b.visitNote) {
+                  await repo.setVisitNote(b, noteCtrl.text);
+                }
                 if (!ctx.mounted) return;
                 Navigator.pop(ctx);
                 if (!context.mounted) return;
@@ -1962,6 +2018,205 @@ Future<void> showWalkInSheet(BuildContext context, String day) async {
   );
 }
 
+
+/// Who changed or cancelled a booking, and when. Read from the log the
+/// repository writes on every change, newest first.
+class ChangeLogPage extends StatefulWidget {
+  const ChangeLogPage({super.key});
+  @override
+  State<ChangeLogPage> createState() => _ChangeLogPageState();
+}
+
+class _ChangeLogPageState extends State<ChangeLogPage> {
+  late final Future<List<LogRow>> _future = App.repo.loadChangeLog();
+
+  @override
+  Widget build(BuildContext context) {
+    return ScreenFrame(
+      title: 'سجل التغييرات',
+      subtitle: 'آخر التغييرات على المواعيد',
+      onBack: () => Navigator.pop(context),
+      maxWidth: 720,
+      child: FutureBuilder<List<LogRow>>(
+        future: _future,
+        builder: (context, snap) {
+          final rows = snap.data;
+          if (rows == null) {
+            return const Padding(
+              padding: EdgeInsets.all(30),
+              child: Center(child: CircularProgressIndicator(color: Pal.green)),
+            );
+          }
+          if (rows.isEmpty) {
+            return const EmptyState(
+              icon: Icons.history_rounded,
+              title: 'لا تغييرات بعد',
+              body: 'أي تأكيد أو إلغاء أو تعديل موعد يظهر هنا باسم من عمله',
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final r in rows) ...[
+                CardBox(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(color: Pal.creamDeep, borderRadius: BorderRadius.circular(11)),
+                        child: const Icon(Icons.history_rounded, size: 19, color: Pal.green),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(child: Text(r.patientName, style: Txt.h3)),
+                                Text(r.actionLabel, style: Txt.tiny),
+                              ],
+                            ),
+                            if (r.detail.isNotEmpty) Text(r.detail, style: Txt.small),
+                            const SizedBox(height: 2),
+                            Text('${r.actor} - ${_when(r.at)}', style: Txt.tiny),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  static String _when(String iso) {
+    final d = DateTime.tryParse(iso)?.toLocal();
+    if (d == null) return '';
+    return '${arNum(d.day)}/${arNum(d.month)} ${clockOfIso(iso)}';
+  }
+}
+
+/// The clinic's own numbers: no-show rate, average wait, busiest hours.
+class StatsPage extends StatelessWidget {
+  const StatsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = App.repo.stats;
+    return ScreenFrame(
+      title: 'إحصائيات العيادة',
+      subtitle: 'محسوبة من مواعيد العيادة نفسها',
+      onBack: () => Navigator.pop(context),
+      maxWidth: 720,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: _StatCard(
+                  label: 'نسبة الغياب',
+                  value: '${arNum(s.noShowRate)}%',
+                  note: '${arNum(s.noShows)} من ${arNum(s.pastTotal)} موعد فات',
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _StatCard(
+                  label: 'متوسط الانتظار',
+                  value: '${arNum(s.avgWaitMin)} د',
+                  note: 'من موعدها لحد ما تسجل وصول',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _StatCard(label: 'زيارات مكتملة', value: arNum(s.completed), note: 'من أول تشغيل'),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _StatCard(label: 'تقييمات', value: arNum(s.rated), note: 'عدد المرضى اللي قيّموا'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Text('أزحم الأوقات', style: Txt.h3),
+          const SizedBox(height: 4),
+          Text('عدد المواعيد في كل ساعة، الأكثر ازدحاماً الأول', style: Txt.tiny),
+          const SizedBox(height: 12),
+          if (s.busiest.isEmpty)
+            const EmptyState(icon: Icons.insights_rounded, title: 'لا بيانات بعد', body: 'الأرقام تظهر بعد أول مواعيد')
+          else
+            for (final e in s.busiest) ...[
+              CardBox(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Text(timeLabel('${e.key.toString().padLeft(2, '0')}:00'),
+                        style: const TextStyle(
+                            fontFamily: 'Tajawal', fontSize: 14, fontWeight: FontWeight.w700, color: Pal.green)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: e.value / s.busiest.first.value,
+                          minHeight: 10,
+                          backgroundColor: Pal.creamDeep,
+                          valueColor: const AlwaysStoppedAnimation(Pal.green),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text('${arNum(e.value)} موعد', style: Txt.tiny),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+        ],
+      ),
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({required this.label, required this.value, required this.note});
+  final String label;
+  final String value;
+  final String note;
+
+  @override
+  Widget build(BuildContext context) {
+    return CardBox(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Txt.tiny),
+          const SizedBox(height: 4),
+          Text(value,
+              style: const TextStyle(
+                  fontFamily: 'Tajawal', fontSize: 22, fontWeight: FontWeight.w700, color: Pal.green)),
+          const SizedBox(height: 2),
+          Text(note, style: Txt.tiny),
+        ],
+      ),
+    );
+  }
+}
 
 /// Who booked and never came: derived from the day passing without an arrival
 /// or a completion, so nothing has to be marked by hand.

@@ -36,6 +36,54 @@ class PatientRow {
   int? fileNo;
 }
 
+/// One line of the appointment change log.
+class LogRow {
+  LogRow({required this.patientName, required this.action, required this.detail, required this.actor, required this.at});
+  final String patientName;
+  final String action;
+  final String detail;
+  final String actor;
+  final String at;
+
+  String get actionLabel => switch (action) {
+        'created' => 'حجز جديد',
+        'accepted' => 'تأكيد',
+        'declined' => 'رفض',
+        'cancelled' => 'إلغاء',
+        'reschedule' => 'طلب تعديل',
+        'reschedule_ok' => 'تم نقل الموعد',
+        'reschedule_no' => 'رفض النقل',
+        'arrived' => 'تسجيل وصول',
+        'in_room' => 'دخلت حجرة الكشف',
+        'completed' => 'تمت الزيارة',
+        'edited' => 'تعديل الزيارة',
+        'note' => 'ملاحظة طبيب',
+        'rated' => 'تقييم',
+        'walkin' => 'حجز سريع',
+        _ => action,
+      };
+}
+
+/// The clinic's own numbers, computed from its bookings.
+class ClinicStats {
+  ClinicStats({
+    required this.noShowRate,
+    required this.noShows,
+    required this.pastTotal,
+    required this.avgWaitMin,
+    required this.busiest,
+    required this.completed,
+    required this.rated,
+  });
+  final int noShowRate;
+  final int noShows;
+  final int pastTotal;
+  final int avgWaitMin;
+  final List<MapEntry<int, int>> busiest;
+  final int completed;
+  final int rated;
+}
+
 class AppRepo extends ChangeNotifier {
   late Database _db;
 
@@ -109,6 +157,7 @@ class AppRepo extends ChangeNotifier {
     doctorPassIsDefault = await _isDefaultDoctorPass();
     guestPhone = (await _getSetting('guest_phone')) ?? '';
     ready = true;
+    await rescheduleBackup();
   }
 
   // ---------------------------------------------------------------- settings
@@ -419,6 +468,144 @@ class AppRepo extends ChangeNotifier {
     return list;
   }
 
+  // ------------------------------------------------------------- change log
+
+  String get _actor {
+    if (!doctorIn) return 'المريضة';
+    return staffRole == 'secretary' ? 'السكرتيرة' : 'الطبيب';
+  }
+
+  Future<void> _log(Booking b, String action, {String detail = ''}) async {
+    await _db.insert('booking_log', {
+      'id': newId('log'),
+      'booking_id': b.id,
+      'patient_name': b.patientName,
+      'action': action,
+      'detail': detail,
+      'actor': _actor,
+      'at': nowIso(),
+    });
+  }
+
+  /// The last 200 changes across all bookings, newest first.
+  Future<List<LogRow>> loadChangeLog() async {
+    final rows = await _db.query('booking_log', orderBy: 'at DESC', limit: 200);
+    return rows
+        .map((r) => LogRow(
+              patientName: (r['patient_name'] ?? '') as String,
+              action: (r['action'] ?? '') as String,
+              detail: (r['detail'] ?? '') as String,
+              actor: (r['actor'] ?? '') as String,
+              at: (r['at'] ?? '') as String,
+            ))
+        .toList();
+  }
+
+  /// The doctor's short note on a visit, kept with it in her history.
+  Future<void> setVisitNote(Booking b, String note) async {
+    await _db.update('bookings', {'visit_note': note.trim(), 'updated_at': nowIso()},
+        where: 'id = ?', whereArgs: [b.id]);
+    await _reloadBookings();
+    await _log(b, 'note', detail: note.trim());
+  }
+
+  // ---------------------------------------------------------------- reports
+
+  /// Arrived late or not at all: her slot started more than ten minutes ago and
+  /// she is still not marked as arrived.
+  List<Booking> get lateToday {
+    final today = dayKey(DateTime.now());
+    final now = DateTime.now();
+    final nowMin = now.hour * 60 + now.minute;
+    final list = bookings
+        .where((b) =>
+            b.day == today &&
+            b.time.isNotEmpty &&
+            b.status == stAccepted &&
+            nowMin > minutesOf(b.time) + 10)
+        .toList()
+      ..sort((a, b) => a.time.compareTo(b.time));
+    return list;
+  }
+
+  int lateMinutes(Booking b) {
+    final now = DateTime.now();
+    final nowMin = now.hour * 60 + now.minute;
+    final late = nowMin - minutesOf(b.time);
+    return late < 0 ? 0 : late;
+  }
+
+  /// No-show rate, average wait, and the busiest hours, from the clinic's own
+  /// history. Nothing is invented: with no history the numbers are zero.
+  ClinicStats get stats {
+    final today = dayKey(DateTime.now());
+    final past = bookings
+        .where((b) =>
+            b.day.compareTo(today) < 0 &&
+            b.time.isNotEmpty &&
+            b.status != stCancelled &&
+            b.status != stDeclined &&
+            b.status != stWaitlist)
+        .toList();
+    final noShows = past.where((b) => b.arrivedAt.isEmpty && b.status != stCompleted).length;
+    final waited = <int>[];
+    for (final b in bookings) {
+      if (b.arrivedAt.isEmpty || b.time.isEmpty) continue;
+      final at = DateTime.tryParse(b.arrivedAt)?.toLocal();
+      if (at == null) continue;
+      final arrival = at.hour * 60 + at.minute;
+      final wait = arrival - minutesOf(b.time);
+      if (wait >= 0) waited.add(wait);
+    }
+    waited.sort();
+    final avgWait = waited.isEmpty ? 0 : (waited.reduce((a, b) => a + b) / waited.length).round();
+    final byHour = <int, int>{};
+    for (final b in bookings) {
+      if (b.time.isEmpty) continue;
+      final h = minutesOf(b.time) ~/ 60;
+      byHour[h] = (byHour[h] ?? 0) + 1;
+    }
+    final hours = byHour.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    return ClinicStats(
+      noShowRate: past.isEmpty ? 0 : (noShows * 100 / past.length).round(),
+      noShows: noShows,
+      pastTotal: past.length,
+      avgWaitMin: avgWait,
+      busiest: hours.take(4).map((e) => MapEntry(e.key, e.value)).toList(),
+      completed: bookings.where((b) => b.status == stCompleted).length,
+      rated: bookings.where((b) => b.rating > 0).length,
+    );
+  }
+
+  /// The patients list and every visit, as CSV with a BOM so Excel opens the
+  /// Arabic correctly.
+  String visitsCsv() {
+    String cell(String v) => '"${v.replaceAll('"', '""')}"';
+    final rows = <String>[];
+    rows.add(['ملف', 'الاسم', 'الموبايل', 'اليوم', 'الساعة', 'نوع الزيارة', 'السعر', 'الحالة', 'رقم الحجز']
+        .map(cell)
+        .join(','));
+    final list = bookings.toList()
+      ..sort((a, b) {
+        final d = a.day.compareTo(b.day);
+        return d != 0 ? d : a.time.compareTo(b.time);
+      });
+    for (final b in list) {
+      rows.add([
+        fileNoFor(b.patientPhone)?.toString() ?? '',
+        b.patientName,
+        prettyPhone(b.patientPhone),
+        b.day,
+        b.time.isEmpty ? '' : timeLabel(b.time),
+        b.visitTypeName,
+        b.price?.toString() ?? '',
+        statusLabel(b.status),
+        b.ref,
+      ].map(cell).join(','));
+    }
+    return '\ufeff${rows.join('\r\n')}';
+  }
+
   /// Whether her booked hour has come. Nobody is called before it: an early
   /// arrival keeps her place in the queue but waits for her slot.
   bool timeHasCome(Booking b) {
@@ -601,6 +788,7 @@ class AppRepo extends ChangeNotifier {
     );
     await _reloadBookings();
     await ensurePatientRecord(name: b.patientName, phone: b.patientPhone);
+    await _log(b, 'created');
     if (!waitlist) {
       // Ask for the notification permission here, at the moment she commits,
       // then put the two reminders on her own phone.
@@ -630,6 +818,7 @@ class AppRepo extends ChangeNotifier {
       where: 'id = ?',
       whereArgs: [b.id],
     );
+    await _log(b, 'accepted');
     await _addNotification(
       audience: 'patient',
       phone: b.patientPhone,
@@ -675,6 +864,7 @@ class AppRepo extends ChangeNotifier {
       where: 'id = ?',
       whereArgs: [b.id],
     );
+    await _log(b, 'declined', detail: reason);
     await _addNotification(
       audience: 'patient',
       phone: b.patientPhone,
@@ -695,6 +885,7 @@ class AppRepo extends ChangeNotifier {
       where: 'id = ?',
       whereArgs: [b.id],
     );
+    await _log(b, 'cancelled', detail: byDoctor ? 'من العيادة' : 'من المريضة');
     await _addNotification(
       audience: 'patient',
       phone: b.patientPhone,
@@ -731,6 +922,7 @@ class AppRepo extends ChangeNotifier {
       where: 'id = ?',
       whereArgs: [b.id],
     );
+    await _log(b, 'reschedule', detail: '${dayLabel(parseDay(day))} ${timeLabel(time)}');
     await _addNotification(
       audience: 'doctor',
       phone: '',
@@ -757,6 +949,7 @@ class AppRepo extends ChangeNotifier {
       where: 'id = ?',
       whereArgs: [b.id],
     );
+    await _log(b, 'reschedule_ok', detail: '${dayLabel(parseDay(b.proposedDay))} ${timeLabel(b.proposedTime)}');
     await _addNotification(
       audience: 'patient',
       phone: b.patientPhone,
@@ -777,6 +970,7 @@ class AppRepo extends ChangeNotifier {
       where: 'id = ?',
       whereArgs: [b.id],
     );
+    await _log(b, 'reschedule_no');
     await _addNotification(
       audience: 'patient',
       phone: b.patientPhone,
@@ -857,6 +1051,7 @@ class AppRepo extends ChangeNotifier {
     await _db.insert('bookings', b.toRow());
     await ensurePatientRecord(name: b.patientName, phone: b.patientPhone);
     await _reloadBookings();
+    await _log(b, 'walkin');
     return b;
   }
 
@@ -879,6 +1074,7 @@ class AppRepo extends ChangeNotifier {
     if (additions != null) map['additions'] = additions;
     await _db.update('bookings', map, where: 'id = ?', whereArgs: [b.id]);
     await _reloadBookings();
+    await _log(b, 'edited');
   }
 
   /// The patient is in the clinic. Keeps the booking in the day's list and
@@ -888,6 +1084,7 @@ class AppRepo extends ChangeNotifier {
         {'status': stArrived, 'arrived_at': nowIso(), 'updated_at': nowIso()},
         where: 'id = ?', whereArgs: [b.id]);
     await _reloadBookings();
+    await _log(b, 'arrived');
   }
 
   /// She is in the examination room: the front of the queue until she is done.
@@ -900,6 +1097,7 @@ class AppRepo extends ChangeNotifier {
         },
         where: 'id = ?', whereArgs: [b.id]);
     await _reloadBookings();
+    await _log(b, 'in_room');
   }
 
   Future<void> completeBooking(Booking b) async {
@@ -918,6 +1116,7 @@ class AppRepo extends ChangeNotifier {
       body: 'نتمنى أن تكون الزيارة مفيدة. يمكنك تقييم الزيارة من صفحة مواعيدي.',
     );
     await _reloadBookings();
+    await _log(b, 'completed');
   }
 
   /// A finished visit that has not been rated and has not been asked about
@@ -953,6 +1152,7 @@ class AppRepo extends ChangeNotifier {
       whereArgs: [b.id],
     );
     await _reloadBookings();
+    await _log(b, 'rated', detail: '$stars');
   }
 
   // ----------------------------------------------------------- notifications
@@ -1121,11 +1321,24 @@ class AppRepo extends ChangeNotifier {
     backupTime = time;
     await _setSetting('backup', jsonEncode({'freq': freq, 'time': time}));
     notifyListeners();
+    await ClinicNotifications.ensurePermission();
+    await ClinicNotifications.scheduleBackup(freq, time);
+  }
+
+  /// Puts the backup reminder back after the app restarts: a scheduled
+  /// notification does not survive a reinstall on its own.
+  Future<void> rescheduleBackup() async {
+    if (!ready) return;
+    await ClinicNotifications.scheduleBackup(backupFreq, backupTime);
   }
 
   /// A copy of the database file to send off the phone, or null in a browser
   /// where there is no such file.
   Future<String?> backupFile() => backup.copyDatabaseFile(Db.dbName);
+
+  /// The patients-and-visits export: a CSV file on the phone, a download in
+  /// the browser. Excel opens it directly, Arabic intact.
+  Future<String?> exportVisitsFile() => backup.writeTextFile('clinic-visits', visitsCsv());
 
   Future<void> saveStaff(List<StaffUser> list) async {
     staff = list;
@@ -1143,6 +1356,13 @@ class AppRepo extends ChangeNotifier {
       _setSetting('doctor_session', ''),
       Future<void>.delayed(const Duration(milliseconds: 250)),
     ]);
+  }
+
+  /// Checks the current doctor password without signing anyone in - used by
+  /// the change-password screen, where a check must not change the session.
+  Future<bool> checkDoctorPassword(String pass) async {
+    final stored = await _getSetting('doctor_pass');
+    return stored == Db.hashPass(pass);
   }
 
   Future<void> setDoctorPassword(String pass) async {

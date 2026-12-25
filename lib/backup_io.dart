@@ -4,6 +4,15 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
+/// Phone: write a CSV file somewhere the share sheet can reach.
+Future<String?> writeTextFile(String name, String content) async {
+  final dir = await getTemporaryDirectory();
+  final stamp = DateTime.now().toIso8601String().substring(0, 10).replaceAll('-', '');
+  final out = p.join(dir, '$name-$stamp.csv');
+  await File(out).writeAsString(content, flush: true);
+  return out;
+}
+
 /// Phone: copy the database file somewhere the share sheet can reach.
 Future<String?> copyDatabaseFile(String dbName) async {
   final dir = await getDatabasesPath();

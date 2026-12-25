@@ -18,6 +18,12 @@ class ClinicNotifications {
   /// Set by the app so tapping a reminder lands on her visits.
   static void Function()? onOpen;
 
+  /// Set by the app so tapping the backup reminder opens the backup screen.
+  static void Function()? onBackup;
+
+  /// The backup reminder has its own id, away from the per-booking ids.
+  static const int _backupId = 990017;
+
   static Future<void> init() async {
     if (kIsWeb || _ready) return;
     try {
@@ -28,9 +34,21 @@ class ClinicNotifications {
       );
       await _plugin.initialize(
         settings,
-        onDidReceiveNotificationResponse: (_) => onOpen?.call(),
+        onDidReceiveNotificationResponse: (res) {
+          if (res.payload == 'backup') {
+            onBackup?.call();
+          } else {
+            onOpen?.call();
+          }
+        },
       );
+      // Tapped while the app was closed: the launch details carry the payload.
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp == true && launch?.notificationResponse?.payload == 'backup') {
+        onBackup?.call();
+      }
       _ready = true;
+      onReady?.call();
     } catch (e) {
       debugPrint('notifications unavailable: $e');
     }
@@ -50,6 +68,20 @@ class ClinicNotifications {
   }
 
   static int _base(String bookingId) => bookingId.hashCode & 0x7fffffff;
+
+  /// Called once the plugin is ready, so a reminder saved earlier can be put
+  /// back on a fresh install.
+  static void Function()? onReady;
+
+  static const NotificationDetails _backupDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'clinic_backup',
+      'النسخة الاحتياطية',
+      channelDescription: 'تنبيه بموعد نسخة بيانات العيادة',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+  );
 
   static const NotificationDetails _details = NotificationDetails(
     android: AndroidNotificationDetails(
@@ -99,6 +131,41 @@ class ClinicNotifications {
       }
     } catch (e) {
       debugPrint('could not schedule reminder: $e');
+    }
+  }
+
+  /// The backup reminder the backup screen promises: a notification at the
+  /// chosen time, daily, weekly or monthly, that opens the backup screen.
+  static Future<void> scheduleBackup(String freq, String time) async {
+    if (kIsWeb || !_ready) return;
+    try {
+      await _plugin.cancel(_backupId);
+      if (freq == 'off' || freq.isEmpty) return;
+      final parts = time.split(':');
+      final hour = int.tryParse(parts.isNotEmpty ? parts[0] : '') ?? 21;
+      final minute = int.tryParse(parts.length > 1 ? parts[1] : '') ?? 0;
+      final now = tz.TZDateTime.now(tz.local);
+      var first = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
+      if (!first.isAfter(now)) first = first.add(const Duration(days: 1));
+      final match = switch (freq) {
+        'daily' => DateTimeComponents.time,
+        'weekly' => DateTimeComponents.dayOfWeekAndTime,
+        'monthly' => DateTimeComponents.dayOfMonthAndTime,
+        _ => null,
+      };
+      if (match == null) return;
+      await _plugin.zonedSchedule(
+        _backupId,
+        'نسخة احتياطية',
+        'وقت نسخة بيانات العيادة - افتح النسخ الاحتياطي واختار درايف أو واتساب',
+        first,
+        _backupDetails,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: match,
+        payload: 'backup',
+      );
+    } catch (e) {
+      debugPrint('could not schedule backup reminder: $e');
     }
   }
 

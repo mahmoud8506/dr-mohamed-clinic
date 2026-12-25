@@ -297,6 +297,14 @@ class BookingCard extends StatelessWidget {
                   ),
               ],
             ),
+            if (b.status == stCompleted || b.status == stCancelled || b.status == stDeclined) ...[
+              const SizedBox(height: 10),
+              GhostButton(
+                label: 'احجزي تاني',
+                icon: Icons.refresh_rounded,
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VisitTypePage())),
+              ),
+            ],
           ],
         ],
       ),

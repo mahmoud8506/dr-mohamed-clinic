@@ -17,6 +17,20 @@ const List<String> monthAr = [
   'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
 ];
 
+/// The Arabic label for a booking status, used where a chip is not available.
+String statusLabel(String status) => switch (status) {
+      stPending => 'قيد الانتظار',
+      stAccepted => 'مؤكد',
+      stDeclined => 'مرفوض',
+      stCancelled => 'ملغى',
+      stReschedule => 'طلب تعديل',
+      stCompleted => 'تمت الزيارة',
+      stArrived => 'وصلت العيادة',
+      stInRoom => 'في حجرة الكشف',
+      stWaitlist => 'قائمة انتظار',
+      _ => status,
+    };
+
 String arNum(Object? v) {
   const western = '0123456789';
   const eastern = '٠١٢٣٤٥٦٧٨٩';
@@ -190,6 +204,7 @@ class Booking {
     this.proposedTime = '',
     this.additions = 0,
     this.arrivedAt = '',
+    this.visitNote = '',
     this.createdAt = '',
   });
 
@@ -212,6 +227,9 @@ class Booking {
   String proposedTime;
   int additions;
   String arrivedAt;
+
+  /// The doctor's own short note on the visit, kept in her history.
+  String visitNote;
   String createdAt;
 
   /// What the visit actually brings in: its price plus any additions the
@@ -246,6 +264,7 @@ class Booking {
         'proposed_time': proposedTime,
         'additions': additions,
         'arrived_at': arrivedAt,
+        'visit_note': visitNote,
         'created_at': createdAt.isEmpty ? nowIso() : createdAt,
         'updated_at': nowIso(),
         'deleted': 0,
@@ -270,6 +289,7 @@ class Booking {
         proposedDay: (r['proposed_day'] ?? '') as String,
         additions: (r['additions'] as int?) ?? 0,
         arrivedAt: (r['arrived_at'] ?? '') as String,
+        visitNote: (r['visit_note'] ?? '') as String,
         proposedTime: (r['proposed_time'] ?? '') as String,
         createdAt: (r['created_at'] ?? '') as String,
       );

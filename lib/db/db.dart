@@ -15,7 +15,7 @@ import '../models.dart';
 class Db {
   static Database? _db;
   static const dbName = 'clinic.db';
-  static const schemaVersion = 3;
+  static const schemaVersion = 4;
   static const salt = 'abdelhafez-clinic-v1';
 
   static String hashPass(String pass) => sha256.convert(utf8.encode('$salt|$pass')).toString();
@@ -52,6 +52,10 @@ class Db {
     if (from < 3) {
       await db.execute('ALTER TABLE patients ADD COLUMN file_no INTEGER');
       await _backfillFileNos(db);
+    }
+    if (from < 4) {
+      await db.execute('ALTER TABLE bookings ADD COLUMN visit_note TEXT');
+      await db.execute(_bookingLogTable);
     }
   }
 
@@ -130,7 +134,19 @@ class Db {
     await db.insert('settings', {'key': 'doctor_pass', 'value': hashPass('1234'), 'updated_at': now, 'deleted': 0});
   }
 
+  /// Who changed which booking, and when. Append-only.
+  static const String _bookingLogTable = '''CREATE TABLE booking_log (
+      id TEXT PRIMARY KEY,
+      booking_id TEXT,
+      patient_name TEXT,
+      action TEXT,
+      detail TEXT,
+      actor TEXT,
+      at TEXT
+    )''';
+
   static const List<String> schema = [
+    _bookingLogTable,
     '''CREATE TABLE settings (
       key TEXT PRIMARY KEY,
       value TEXT,
@@ -178,6 +194,7 @@ class Db {
       proposed_time TEXT,
       additions INTEGER DEFAULT 0,
       arrived_at TEXT,
+      visit_note TEXT,
       created_at TEXT,
       updated_at TEXT,
       deleted INTEGER DEFAULT 0
