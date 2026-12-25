@@ -2393,6 +2393,13 @@ class _DoctorPatientsPageState extends State<DoctorPatientsPage> {
 
   @override
   Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: App.repo,
+      builder: (context, _) => _body(context),
+    );
+  }
+
+  Widget _body(BuildContext context) {
     final all = App.repo.patients;
     final q = _q.trim();
     final list = q.isEmpty
