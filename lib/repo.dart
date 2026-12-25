@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'backup_io.dart' if (dart.library.html) 'backup_web.dart' as backup;
+import 'ticket_image.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
@@ -1448,6 +1450,16 @@ class AppRepo extends ChangeNotifier {
   /// The patients-and-visits export: a CSV file on the phone, a download in
   /// the browser. Excel opens it directly, Arabic intact.
   Future<String?> exportVisitsFile() => backup.writeTextFile('clinic-visits', visitsCsv());
+
+  /// The booking card as a PNG, drawn from the booking itself.
+  Future<Uint8List> ticketPng(Booking b) => buildTicketPng(b, clinic);
+
+  /// The same picture written where the share sheet can take it. In the
+  /// browser it comes back as a download instead.
+  Future<String?> ticketFile(Booking b) async {
+    final bytes = await ticketPng(b);
+    return backup.writeBytesFile('booking-${b.ref}', bytes);
+  }
 
   Future<void> saveStaff(List<StaffUser> list) async {
     staff = list;

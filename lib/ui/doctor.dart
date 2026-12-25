@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -362,6 +363,7 @@ class _RequestCard extends StatelessWidget {
           builder: (_) => WhatsAppPreviewPage(
             phone: b.patientPhone,
             message: repo.whatsappMessage(b, repo.clinic),
+            booking: b,
           ),
         ),
       );
@@ -407,6 +409,7 @@ class _RequestCard extends StatelessWidget {
         builder: (_) => WhatsAppPreviewPage(
           phone: b.patientPhone,
           message: repo.whatsappMessage(b, repo.clinic),
+          booking: b,
         ),
       ),
     );
@@ -421,6 +424,7 @@ class WhatsAppPreviewPage extends StatefulWidget {
     super.key,
     required this.phone,
     required this.message,
+    this.booking,
     this.subtitle = 'رسالة تأكيد الموعد',
   });
 
@@ -428,12 +432,63 @@ class WhatsAppPreviewPage extends StatefulWidget {
   final String message;
   final String subtitle;
 
+  /// When present, the booking card is drawn from it and sent as a picture
+  /// beside the message.
+  final Booking? booking;
+
   @override
   State<WhatsAppPreviewPage> createState() => _WhatsAppPreviewPageState();
 }
 
 class _WhatsAppPreviewPageState extends State<WhatsAppPreviewPage> {
   late final TextEditingController _ctrl = TextEditingController(text: widget.message);
+  Uint8List? _png;
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _drawTicket();
+  }
+
+  /// The card is drawn once when the page opens, so he sees exactly the
+  /// picture that will be sent before he sends it.
+  Future<void> _drawTicket() async {
+    final b = widget.booking;
+    if (b == null) return;
+    final bytes = await App.repo.ticketPng(b);
+    if (!mounted) return;
+    setState(() => _png = bytes);
+  }
+
+  Future<void> _send() async {
+    final b = widget.booking;
+    if (b == null) {
+      await launchUrl(Uri.parse(waLink(widget.phone, _ctrl.text)), mode: LaunchMode.externalApplication);
+      return;
+    }
+    setState(() => _sending = true);
+    String? path;
+    try {
+      path = await App.repo.ticketFile(b);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+    if (!mounted) return;
+    if (path != null && path != 'download') {
+      // The picture and the text go out together in one share.
+      await Share.shareXFiles(
+        [XFile(path, mimeType: 'image/png')],
+        text: _ctrl.text,
+      );
+      return;
+    }
+    await launchUrl(Uri.parse(waLink(widget.phone, _ctrl.text)), mode: LaunchMode.externalApplication);
+    if (!mounted) return;
+    showToast(context, path == 'download'
+        ? 'تم تنزيل صورة الحجز - ابعتها مع الرسالة'
+        : 'الرسالة تفتح من غير صورة على الجهاز ده');
+  }
 
   @override
   void dispose() {
@@ -464,6 +519,15 @@ class _WhatsAppPreviewPageState extends State<WhatsAppPreviewPage> {
                     Text('إلى ${prettyPhone(widget.phone)}', style: Txt.tiny),
                   ],
                 ),
+                if (_png != null) ...[
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.memory(_png!, fit: BoxFit.contain),
+                  ),
+                  const SizedBox(height: 6),
+                  Text('الصورة دي بتتبعت مع الرسالة', style: Txt.tiny),
+                ],
                 const SizedBox(height: 10),
                 TextField(
                   controller: _ctrl,
@@ -484,12 +548,10 @@ class _WhatsAppPreviewPageState extends State<WhatsAppPreviewPage> {
           ),
           const SizedBox(height: 16),
           PrimaryButton(
-            label: 'إرسال على واتساب',
+            label: _sending ? 'جاري التجهيز...' : 'إرسال على واتساب',
             icon: Icons.send_rounded,
-            onTap: () => launchUrl(
-              Uri.parse(waLink(widget.phone, _ctrl.text)),
-              mode: LaunchMode.externalApplication,
-            ),
+            enabled: !_sending,
+            onTap: _send,
           ),
           const SizedBox(height: 10),
           GhostButton(
@@ -723,6 +785,7 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                             builder: (_) => WhatsAppPreviewPage(
                               phone: b.patientPhone,
                               message: repo.reminderMessage(b, repo.clinic),
+                              booking: b,
                               subtitle: 'تذكير بالموعد',
                             ),
                           ),
@@ -2286,6 +2349,7 @@ class NoShowPage extends StatelessWidget {
                           builder: (_) => WhatsAppPreviewPage(
                             phone: b.patientPhone,
                             message: App.repo.reminderMessage(b, App.repo.clinic),
+                            booking: b,
                             subtitle: 'تذكير بموعد فات',
                           ),
                         ),

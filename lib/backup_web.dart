@@ -16,3 +16,14 @@ Future<String?> writeTextFile(String name, String content) async {
   html.Url.revokeObjectUrl(url);
   return 'download';
 }
+
+/// In the browser the image is a download: the page cannot hand a file to
+/// WhatsApp, so the picture is saved and the message opens beside it.
+Future<String?> writeBytesFile(String name, List<int> bytes) async {
+  final blob = html.Blob([bytes], 'image/png');
+  final url = html.Url.createObjectUrlFromBlob(blob);
+  final a = html.AnchorElement(href: url)..download = '$name.png';
+  a.click();
+  html.Url.revokeObjectUrl(url);
+  return 'download';
+}
