@@ -1179,19 +1179,10 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
       final ra = sa == stInRoom ? 0 : 1;
       final rb = sb == stInRoom ? 0 : 1;
       if (ra != rb) return ra.compareTo(rb);
-      // The booked patients keep their appointment order - coming early does
-      // not move anyone up. A woman with no appointment queues behind them, in
-      // the order the desk recorded her attendance.
-      final wa = a.time.isEmpty;
-      final wb = b.time.isEmpty;
-      if (wa != wb) return wa ? 1 : -1;
-      if (!wa) return a.time.compareTo(b.time);
-      final pa = a.queuePos;
-      final pb = b.queuePos;
-      if (pa != null && pb != null && pa != pb) return pa.compareTo(pb);
-      if (pa != null && pb == null) return -1;
-      if (pa == null && pb != null) return 1;
-      return a.arrivedAt.compareTo(b.arrivedAt);
+      // One rule, shared with the repository: on-time booked women keep their
+      // appointment order, everyone else queues by when her attendance was
+      // recorded.
+      return AppRepo.queueOrder(a, b);
     });
     return {for (var i = 0; i < queue.length; i++) queue[i].id: i + 1};
   }

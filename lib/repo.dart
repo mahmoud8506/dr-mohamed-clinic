@@ -962,27 +962,38 @@ class AppRepo extends ChangeNotifier {
   /// - whether or not her hour has come, and on any day's list.
   List<Booking> queueOn(String day) {
     final list = bookingsOn(day).where((x) => x.status == stInRoom || x.status == stArrived).toList();
-    list.sort(_queueOrder);
+    list.sort(queueOrder);
     return list;
   }
 
   /// The order the desk expects to see, and the one the number follows.
   ///
-  /// The booked patients come first, in the order of their appointment times -
-  /// arriving early does not move a woman up, she keeps her own slot. A woman
-  /// with no appointment queues behind them, in the order her attendance was
-  /// recorded, which is what the desk sets with «تقديم» and «تأخير».
-  static int _queueOrder(Booking a, Booking b) {
-    final wa = a.time.isEmpty;
-    final wb = b.time.isEmpty;
-    if (wa != wb) return wa ? 1 : -1;
-    if (!wa) return a.time.compareTo(b.time);
+  /// A booked woman who came on time keeps her appointment place, and coming
+  /// early does not move her up. Everyone else - a woman with no appointment,
+  /// and a booked woman who came more than ten minutes after her hour - queues
+  /// behind them in the order the desk recorded her attendance, which is also
+  /// what «تقديم» and «تأخير» set.
+  static int queueOrder(Booking a, Booking b) {
+    final ka = queueRank(a);
+    final kb = queueRank(b);
+    if (ka != kb) return ka.compareTo(kb);
+    if (ka == 0) return a.time.compareTo(b.time);
     final pa = a.queuePos;
     final pb = b.queuePos;
     if (pa != null && pb != null && pa != pb) return pa.compareTo(pb);
     if (pa != null && pb == null) return -1;
     if (pa == null && pb != null) return 1;
     return a.arrivedAt.compareTo(b.arrivedAt);
+  }
+
+  /// 0 for a booked woman who came on time, 1 for everyone else in the clinic.
+  static int queueRank(Booking b) {
+    if (b.time.isEmpty) return 1;
+    if (b.arrivedAt.isEmpty) return 0;
+    final at = DateTime.tryParse(b.arrivedAt)?.toLocal();
+    if (at == null) return 0;
+    if (dayKey(at) != b.day) return 0;
+    return at.hour * 60 + at.minute > minutesOf(b.time) + 10 ? 1 : 0;
   }
 
   /// The doctor moving a woman up or down among those already in the clinic.
@@ -1707,10 +1718,11 @@ class AppRepo extends ChangeNotifier {
     await _db.update('bookings',
         {'status': stArrived, 'arrived_at': at, 'updated_at': nowIso()},
         where: 'id = ?', whereArgs: [b.id]);
-    // A booked woman keeps her appointment place whatever time she arrives; a
-    // woman with no appointment takes the next place behind them, in the order
-    // the desk records attendance.
-    if (b.time.isEmpty) {
+    // A booked woman who came on time keeps her appointment place; a woman with
+    // no appointment, and a booked woman who came late, take the next place
+    // behind everyone already in the clinic, in the order attendance is
+    // recorded. That is what the queue number follows.
+    if (late || b.time.isEmpty) {
       await _db.update('bookings', {'queue_pos': await _endOfQueuePos()},
           where: 'id = ?', whereArgs: [b.id]);
     }
