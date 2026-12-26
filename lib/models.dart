@@ -575,3 +575,29 @@ String prettyPhone(String p) {
 
 /// A price the doctor has not set yet must read as unset, never as a number.
 String priceLabel(int? p) => p == null ? 'لم يُحدَّد' : '${arNum(p)} ج.م';
+
+/// One of the clinic's own daily copies: when it was taken, how big it is, and
+/// what it holds. The payload stays in the row; the screens only need this.
+class BackupRow {
+  BackupRow({
+    required this.id,
+    required this.at,
+    required this.size,
+    required this.counts,
+    this.auto = false,
+  });
+
+  final String id;
+  final String at;
+  final int size;
+  final String counts;
+  final bool auto;
+
+  factory BackupRow.fromRow(Map<String, Object?> r) => BackupRow(
+        id: (r['id'] ?? '') as String,
+        at: (r['at'] ?? '') as String,
+        size: (r['size'] as int?) ?? 0,
+        counts: (r['counts'] ?? '') as String,
+        auto: ((r['auto'] as int?) ?? 0) == 1,
+      );
+}

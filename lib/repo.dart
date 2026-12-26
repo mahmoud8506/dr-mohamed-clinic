@@ -2116,6 +2116,158 @@ class AppRepo extends ChangeNotifier {
   /// where there is no such file.
   Future<String?> backupFile() => backup.copyDatabaseFile(Db.dbName);
 
+  // ------------------------------------------------------------ daily copies
+
+  /// Everything a restore would have to put back. The daily copy carries the
+  /// clinic, not the phone's own place in it: the sync settings are kept out and
+  /// re-applied after a restore, so an old copy cannot take a device's token.
+  static const List<String> _backupTables = [
+    'settings',
+    'visit_types',
+    'patients',
+    'bookings',
+    'notifications',
+    'booking_log',
+  ];
+  static const List<String> _deviceSettings = [
+    'sync_url',
+    'sync_token',
+    'sync_device_id',
+    'sync_device_name',
+    'sync_last_at',
+    'sync_pushed_at',
+  ];
+
+  List<BackupRow> backups = [];
+  String? lastBackupError;
+
+  /// The copies the clinic holds, newest first.
+  Future<void> loadBackups() async {
+    try {
+      final rows = await _db.query('backups', orderBy: 'at DESC', limit: 30);
+      backups = [for (final r in rows) BackupRow.fromRow(r)];
+    } catch (e) {
+      debugPrint('could not read backups: $e');
+      backups = [];
+    }
+    notifyListeners();
+  }
+
+  /// One dump of the whole clinic, as JSON.
+  Future<String> _dumpJson() async {
+    final tables = <String, Object?>{};
+    for (final t in _backupTables) {
+      tables[t] = await _db.query(t);
+    }
+    return jsonEncode({'at': nowIso(), 'tables': tables});
+  }
+
+  /// Takes a copy now and keeps the newest thirty. Returns an error text, or
+  /// null when the copy is saved.
+  Future<String?> takeBackup({bool auto = false}) async {
+    try {
+      final payload = await _dumpJson();
+      final counts = <String, int>{};
+      try {
+        final decoded = jsonDecode(payload) as Map<String, Object?>;
+        final tables = (decoded['tables'] ?? {}) as Map<String, Object?>;
+        for (final t in _backupTables) {
+          counts[t] = ((tables[t] ?? []) as List).length;
+        }
+      } catch (_) {}
+      await _db.insert('backups', {
+        'id': newId('bkp'),
+        'at': nowIso(),
+        'size': payload.length,
+        'counts': jsonEncode(counts),
+        'payload': payload,
+        'auto': auto ? 1 : 0,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      final rows = await _db.query('backups', orderBy: 'at DESC');
+      for (var i = 30; i < rows.length; i++) {
+        await _db.delete('backups', where: 'id = ?', whereArgs: [rows[i]['id']]);
+      }
+      lastBackupError = null;
+      await loadBackups();
+      return null;
+    } catch (e) {
+      lastBackupError = e.toString();
+      debugPrint('backup failed: $e');
+      return 'تعذر عمل النسخة: $e';
+    }
+  }
+
+  /// The daily copy, with nobody asking: one a day, made the first time the
+  /// clinic app runs that day.
+  Future<void> runDailyBackupIfDue() async {
+    if (!ready) return;
+    try {
+      final rows = await _db.query('backups', orderBy: 'at DESC', limit: 1);
+      final today = dayKey(DateTime.now());
+      if (rows.isNotEmpty && ((rows.first['at'] ?? '') as String).startsWith(today)) {
+        await loadBackups();
+        return;
+      }
+      await takeBackup(auto: true);
+    } catch (e) {
+      debugPrint('daily backup skipped: $e');
+    }
+  }
+
+  /// Puts a copy back: a safety copy of the present first, then every table
+  /// replaced in one transaction, then the device's own sync settings restored
+  /// on top so the phone stays signed in as itself.
+  Future<String?> restoreBackup(String id) async {
+    final rows = await _db.query('backups', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) return 'النسخة مش موجودة';
+    Map<String, Object?> payload;
+    try {
+      payload = jsonDecode((rows.first['payload'] ?? '') as String) as Map<String, Object?>;
+    } catch (_) {
+      return 'النسخة تالفة - مش هينفع استعادتها';
+    }
+    final keep = <String, String>{};
+    for (final k in _deviceSettings) {
+      final v = await _getSetting(k);
+      if (v != null) keep[k] = v;
+    }
+    final safety = await takeBackup();
+    if (safety != null) return safety;
+    final tables = (payload['tables'] ?? {}) as Map<String, Object?>;
+    try {
+      await _db.transaction((txn) async {
+        for (final t in _backupTables) {
+          final list = (tables[t] ?? []) as List;
+          await txn.delete(t);
+          for (final row in list) {
+            await txn.insert(t, Map<String, Object?>.from(row as Map),
+                conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+        }
+      });
+    } catch (e) {
+      return 'تعذر الاستعادة: $e';
+    }
+    for (final entry in keep.entries) {
+      await _setSetting(entry.key, entry.value);
+    }
+    await reloadAll();
+    return null;
+  }
+
+  /// Reads everything back after the tables were replaced.
+  Future<void> reloadAll() async {
+    await _loadSettings();
+    await _loadVisitTypes();
+    await _loadBookings();
+    await _loadFileNos();
+    await _loadLogins();
+    await _loadNotifications();
+    await loadSyncSettings();
+    await loadBackups();
+    notifyListeners();
+  }
+
   /// Where the booking QR takes her: the app in a browser, where she signs in
   /// and follows her appointments.
   static const String patientAppUrl = 'https://clinic-msabdelhafez.vercel.app';

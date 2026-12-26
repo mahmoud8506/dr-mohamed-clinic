@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -20,6 +22,52 @@ class _BackupPageState extends State<BackupPage> {
   late String _freq = App.repo.backupFreq;
   late String _time = App.repo.backupTime;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await App.repo.runDailyBackupIfDue();
+      await App.repo.loadBackups();
+    });
+  }
+
+  /// Puts one of the app's own copies back. The confirmation says exactly what
+  /// is on the phone now, because a restore replaces it.
+  Future<void> _restoreFromList(BackupRow row) async {
+    final repo = App.repo;
+    final ok = await confirmDialog(
+      context,
+      title: 'استعادة نسخة',
+      body: 'هيتم استبدال كل بيانات العيادة على الجهاز ده بنسخة ${_when(row.at)}.\n\n'
+          'اللي على الجهاز دلوقتي: ${arNum(repo.patients.length)} مريضة و${arNum(repo.bookings.length)} حجز.\n'
+          'قبل الاستبدال هتتعمل نسخة أمان من الوضع الحالي.',
+      yes: 'استعادة',
+    );
+    if (!ok) return;
+    final err = await repo.restoreBackup(row.id);
+    if (!mounted) return;
+    showToast(context, err ?? 'تمت الاستعادة');
+  }
+
+  /// «اليوم ٤:٢٠ ص» أو «٢٥ ديسمبر ٤:٢٠ ص».
+  String _when(String iso) {
+    final at = DateTime.tryParse(iso)?.toLocal();
+    if (at == null) return iso;
+    final d = dayKey(at) == dayKey(DateTime.now()) ? 'اليوم' : '${arNum(at.day)} ${monthAr[at.month - 1]}';
+    final h = at.hour % 12 == 0 ? 12 : at.hour % 12;
+    final m = at.minute.toString().padLeft(2, '0');
+    return '$d ${arNum(h)}:$m ${at.hour < 12 ? 'ص' : 'م'}';
+  }
+
+  String _countsLabel(BackupRow row) {
+    try {
+      final m = Map<String, Object?>.from(jsonDecode(row.counts) as Map);
+      return '${arNum((m['patients'] ?? 0) as int)} مريضة · ${arNum((m['bookings'] ?? 0) as int)} حجز';
+    } catch (_) {
+      return '${arNum((row.size / 1024).round())} كيلوبايت';
+    }
+  }
 
   String get _freqLabel => switch (_freq) {
         'daily' => 'كل يوم',
@@ -196,7 +244,50 @@ class _BackupPageState extends State<BackupPage> {
             enabled: !_busy,
             onTap: _now,
           ),
+          const SizedBox(height: 18),
+          Text('نسخ التطبيق اليومية', style: Txt.h3),
+          const SizedBox(height: 4),
+          Text('بتتعمل لوحدها مرة كل يوم، والتطبيق بيحفظ آخر ٣٠ نسخة.', style: Txt.tiny),
           const SizedBox(height: 10),
+          AnimatedBuilder(
+            animation: App.repo,
+            builder: (context, _) {
+              final rows = App.repo.backups;
+              if (rows.isEmpty) {
+                return Text('لسه مفيش نسخة داخلية. أول نسخة هتتعمل أول ما التطبيق يفتح.', style: Txt.small);
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final row in rows)
+                    CardBox(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.inventory_2_outlined, size: 18, color: Pal.green),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(_when(row.at), style: Txt.body),
+                                Text(_countsLabel(row), style: Txt.tiny),
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => _restoreFromList(row),
+                            child: const Text('استعادة',
+                                style: TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w700)),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 18),
           Text('النسخة بتطلع ملف واحد فيه كل بيانات العيادة: المواعيد، المرضى، الأسعار والإعدادات.',
               style: Txt.tiny),
           if (App.repo.supportsImport) ...[

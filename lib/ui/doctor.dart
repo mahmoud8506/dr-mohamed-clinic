@@ -1263,6 +1263,9 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
       // The ten-minute alerts for today go back on this phone every time the
       // desk opens the agenda, so a missed or wiped schedule repairs itself.
       App.repo.refreshDeskAlerts();
+      // And the clinic's daily copy, if today's is not there yet: nobody has to
+      // remember it, which is the whole point of it.
+      App.repo.runDailyBackupIfDue();
     });
   }
 

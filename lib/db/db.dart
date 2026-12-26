@@ -15,7 +15,7 @@ import '../models.dart';
 class Db {
   static Database? _db;
   static const dbName = 'clinic.db';
-  static const schemaVersion = 7;
+  static const schemaVersion = 8;
   static const salt = 'abdelhafez-clinic-v1';
 
   static String hashPass(String pass) => sha256.convert(utf8.encode('$salt|$pass')).toString();
@@ -71,6 +71,9 @@ class Db {
     }
     if (from < 6) {
       await db.execute('ALTER TABLE patients ADD COLUMN pass_text TEXT');
+    }
+    if (from < 8) {
+      await db.execute(_backupsTable);
     }
     if (from < 7) {
       // Her age, recorded when she registers on the patient web page. The app
@@ -166,8 +169,22 @@ class Db {
       at TEXT
     )''';
 
+  /// The clinic's own daily copy of everything, the way a WhatsApp backup works:
+  /// it is made without anyone asking, kept for thirty days, and put back in one
+  /// tap. The payload is the whole clinic as JSON, so a restore never depends on
+  /// a file the phone lost.
+  static const String _backupsTable = '''CREATE TABLE backups (
+      id TEXT PRIMARY KEY,
+      at TEXT,
+      size INTEGER DEFAULT 0,
+      counts TEXT,
+      payload TEXT,
+      auto INTEGER DEFAULT 0
+    )''';
+
   static const List<String> schema = [
     _bookingLogTable,
+    _backupsTable,
     '''CREATE TABLE settings (
       key TEXT PRIMARY KEY,
       value TEXT,
