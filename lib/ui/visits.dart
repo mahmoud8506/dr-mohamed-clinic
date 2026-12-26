@@ -405,9 +405,9 @@ class ClinicPage extends StatelessWidget {
                 PrimaryButton(
                   label: 'واتساب العيادة',
                   icon: Icons.chat_outlined,
-                  onTap: () => launchUrl(
-                    Uri.parse(waLink(normalizePhone(c.whatsapp), 'السلام عليكم، أريد الاستفسار عن موعد في ${c.name}')),
-                    mode: LaunchMode.externalApplication,
+                  onTap: () => openWhatsApp(
+                    normalizePhone(c.whatsapp),
+                    'السلام عليكم، أريد الاستفسار عن موعد في ${c.name}',
                   ),
                 ),
             ],

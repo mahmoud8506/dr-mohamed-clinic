@@ -728,7 +728,7 @@ class _WhatsAppPreviewPageState extends State<WhatsAppPreviewPage> {
   Future<void> _send() async {
     final b = widget.booking;
     if (b == null) {
-      await launchUrl(Uri.parse(waLink(widget.phone, _ctrl.text)), mode: LaunchMode.externalApplication);
+      await openWhatsApp(widget.phone, _ctrl.text);
       return;
     }
     setState(() => _sending = true);
@@ -747,7 +747,7 @@ class _WhatsAppPreviewPageState extends State<WhatsAppPreviewPage> {
       );
       return;
     }
-    await launchUrl(Uri.parse(waLink(widget.phone, _ctrl.text)), mode: LaunchMode.externalApplication);
+    await openWhatsApp(widget.phone, _ctrl.text);
     if (!mounted) return;
     showToast(context, path == 'download'
         ? 'تم تنزيل صورة الحجز - ابعتها مع الرسالة'
@@ -3458,7 +3458,7 @@ class _WhatsAppTemplatePageState extends State<WhatsAppTemplatePage> {
       showToast(context, 'اكتب رقم واتساب العيادة الأول من «بيانات العيادة».');
       return;
     }
-    await launchUrl(Uri.parse(waLink(number, _preview)), mode: LaunchMode.externalApplication);
+    await openWhatsApp(number, _preview);
   }
 
   Widget _tabButton(String label, int index) {
