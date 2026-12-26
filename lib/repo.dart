@@ -974,13 +974,16 @@ class AppRepo extends ChangeNotifier {
   /// behind them in the order the desk recorded her attendance, which is also
   /// what «تقديم» and «تأخير» set.
   static int queueOrder(Booking a, Booking b) {
+    final pa = a.queuePos;
+    final pb = b.queuePos;
+    // The desk's own numbering wins once it exists: «تقديم» on a woman held up
+    // on the road puts her back where she belongs, above women who are already
+    // in the clinic. That is the one thing the rule must not override.
+    if (pa != null && pb != null && pa != pb) return pa.compareTo(pb);
     final ka = queueRank(a);
     final kb = queueRank(b);
     if (ka != kb) return ka.compareTo(kb);
     if (ka == 0) return a.time.compareTo(b.time);
-    final pa = a.queuePos;
-    final pb = b.queuePos;
-    if (pa != null && pb != null && pa != pb) return pa.compareTo(pb);
     if (pa != null && pb == null) return -1;
     if (pa == null && pb != null) return 1;
     return a.arrivedAt.compareTo(b.arrivedAt);
@@ -1000,7 +1003,10 @@ class AppRepo extends ChangeNotifier {
   /// Writes an explicit order for the whole queue, so it survives a refresh,
   /// and logs the move.
   Future<bool> moveInQueue(Booking b, {required bool up}) async {
-    final queue = todayQueue;
+    // The queue as it is on screen: everyone in the clinic that day, whether or
+    // not her hour has come. Numbering all of them is what lets a late arrival
+    // be moved back up past the women who are already here.
+    final queue = queueOn(b.day);
     final i = queue.indexWhere((x) => x.id == b.id);
     if (i < 0) return false;
     final j = up ? i - 1 : i + 1;
