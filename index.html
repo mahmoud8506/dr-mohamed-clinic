@@ -1,24 +1,71 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>عيادة د محمد عبدالحافظ</title>
-<link rel="canonical" href="https://clinic-msabdelhafez.vercel.app/">
-<meta http-equiv="refresh" content="0; url=https://clinic-msabdelhafez.vercel.app/">
-<style>
-  html,body{margin:0;height:100%}
-  body{display:flex;align-items:center;justify-content:center;background:#f4f7f5;color:#12352a;
-       font-family:"Cairo","Segoe UI",Tahoma,sans-serif;text-align:center;padding:24px}
-  a{color:#14603F;font-weight:700;word-break:break-all}
-  p{margin:6px 0;line-height:1.9;font-size:17px}
-</style>
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="عيادة د محمد عبدالحافظ - حجز مواعيد العيادة">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#14603F">
+  <title>عيادة د محمد عبدالحافظ</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="manifest" href="manifest.json">
+  <style>
+    html, body { margin: 0; padding: 0; background: #F6F6F1; font-family: "Tajawal", "Segoe UI", Tahoma, sans-serif; }
+    #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #14603F; }
+    #loading .box { text-align: center; }
+    #loading .logo { width: 84px; height: 84px; border-radius: 22px; margin: 0 auto 16px; display: block; }
+    #loading .t { font-size: 19px; font-weight: 700; }
+    #loading .s { font-size: 13px; color: #7C857D; margin-top: 6px; }
+  </style>
 </head>
 <body>
-  <div>
-    <p>موقع العيادة انتقل إلى عنوان جديد:</p>
-    <p><a href="https://clinic-msabdelhafez.vercel.app/">https://clinic-msabdelhafez.vercel.app/</a></p>
-    <p>لو الصفحة ما نقلتش وحدها، اضغط الرابط.</p>
+  <div id="loading">
+    <div class="box">
+      <img class="logo" src="icons/Icon-192.png" alt="عيادة د محمد عبدالحافظ">
+      <div class="t">عيادة د محمد عبدالحافظ</div>
+      <div class="s">بنجهّز التطبيق...</div>
+      <div id="loading-hint" style="display:none;margin-top:16px">
+        <a href="https://github.com/mahmoud8506/dr-mohamed-clinic/releases/download/apk-9/clinic-abdelhafez.apk"
+           style="display:inline-block;padding:11px 20px;border-radius:12px;background:#14603F;color:#fff;text-decoration:none;font-size:14px">
+          نزّل التطبيق على الموبايل
+        </a>
+      </div>
+    </div>
   </div>
+  <script>
+    // The app paints under this overlay, so it has to come down on the first
+    // frame or the browser shows "جارٍ التحميل..." forever over a running app.
+    window.addEventListener('flutter-first-frame', function () {
+      var l = document.getElementById('loading');
+      if (l && l.parentNode) l.parentNode.removeChild(l);
+    });
+    window.addEventListener('error', function (e) {
+      var s = document.querySelector('#loading .s');
+      if (s) s.textContent = 'تعذر تشغيل التطبيق. أعد تحميل الصفحة.';
+    });
+    // Real stages, not a spinner that says nothing: the app is about 5 MB, and
+    // on a slow phone connection that takes a while. Tell the truth, and offer
+    // the app itself when the browser is clearly struggling.
+    (function () {
+      var s = document.querySelector('#loading .s');
+      var hint = document.getElementById('loading-hint');
+      var steps = [
+        [0, 'بنجهّز التطبيق...'],
+        [4, 'بنحمّل ملفات التطبيق (حوالي ٥ ميجا)...'],
+        [12, 'الشبكة بطيئة شوية - استنى ثانية'],
+        [25, 'لو واقف على كده، جرّب واي فاي']
+      ];
+      steps.forEach(function (step) {
+        setTimeout(function () {
+          if (s && document.getElementById('loading')) s.textContent = step[1];
+          if (step[0] === 25 && hint) hint.style.display = 'block';
+        }, step[0] * 1000);
+      });
+    })();
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
