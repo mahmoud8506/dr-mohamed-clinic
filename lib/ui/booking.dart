@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../models.dart';
+import '../repo.dart';
 import '../theme.dart';
 import 'common.dart';
 import 'visits.dart';
@@ -218,7 +219,17 @@ class _DayTimePageState extends State<DayTimePage> {
       yes: 'انضمام',
     );
     if (!ok) return;
-    await repo.createBooking(name: name, phone: phone, type: widget.type, day: _day, time: '', waitlist: true);
+    try {
+      await repo.createBooking(name: name, phone: phone, type: widget.type, day: _day, time: '', waitlist: true);
+    } on DuplicateBookingException catch (e) {
+      if (!mounted) return;
+      final same = e.existing;
+      showToast(context,
+          same.status == stWaitlist
+              ? 'انتي مسجلة في قائمة انتظار ${dayLabel(parseDay(same.day))} بالفعل'
+              : 'عندك حجز بالفعل ${dayLabel(parseDay(same.day))} الساعة ${timeLabel(same.time)} - رقم ${same.ref}');
+      return;
+    }
     if (!mounted) return;
     showToast(context, 'تم تسجيلك في قائمة الانتظار');
     Navigator.pop(context);
@@ -447,14 +458,34 @@ class _DetailsPageState extends State<DetailsPage> {
       _error = null;
       _busy = true;
     });
-    final booking = await repo.createBooking(
-      name: name,
-      phone: phone,
-      type: widget.type,
-      day: widget.day,
-      time: widget.time,
-      note: _note.text,
-    );
+    // One booking a day: a second one on the same day from the same number is
+    // almost always a double tap, and it is the desk's phone that rings twice.
+    final dup = repo.duplicateOn(phone, widget.day);
+    if (dup != null) {
+      setState(() {
+        _busy = false;
+        _error = 'عندك حجز بالفعل ${dayLabel(parseDay(dup.day))} الساعة ${timeLabel(dup.time)} - رقم ${dup.ref}';
+      });
+      return;
+    }
+    Booking booking;
+    try {
+      booking = await repo.createBooking(
+        name: name,
+        phone: phone,
+        type: widget.type,
+        day: widget.day,
+        time: widget.time,
+        note: _note.text,
+      );
+    } on DuplicateBookingException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'عندك حجز بالفعل ${dayLabel(parseDay(e.existing.day))} الساعة ${timeLabel(e.existing.time)} - رقم ${e.existing.ref}';
+      });
+      return;
+    }
     if (!mounted) return;
     setState(() => _busy = false);
     Navigator.pushReplacement(

@@ -412,11 +412,90 @@ class _DoctorRequestsPageState extends State<DoctorRequestsPage> {
     );
   }
 
+  /// The desk adds a woman to a day's waiting list: the walk-in who finds no
+  /// slot, or one who phoned and the day was full. Nothing is booked yet - she
+  /// takes her place by arrival, and the desk books her from the list.
+  Future<void> _addToWaitlist(BuildContext context) async {
+    final repo = App.repo;
+    final types = repo.visitTypes.where((t) => t.active).toList();
+    if (types.isEmpty) {
+      showToast(context, 'أضف أنواع الزيارات الأول من «أنواع الزيارات».');
+      return;
+    }
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    var typeId = types.first.id;
+    var day = dayKey(DateTime.now());
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(ctx).viewInsets.bottom),
+        child: StatefulBuilder(
+          builder: (ctx, setSheet) => SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('إضافة لقائمة الانتظار', style: Txt.h3),
+                const SizedBox(height: 4),
+                Text('اتضيف في القائمة على اليوم المختار، والترتيب بالوصول.', style: Txt.tiny),
+                const SizedBox(height: 16),
+                const FieldLabel('الاسم'),
+                AppInput(controller: nameCtrl, hint: 'اسم المريضة'),
+                const SizedBox(height: 14),
+                const FieldLabel('الموبايل'),
+                AppInput(controller: phoneCtrl, hint: '01xxxxxxxxx', keyboard: TextInputType.phone),
+                const SizedBox(height: 14),
+                const FieldLabel('نوع الزيارة'),
+                DropdownButtonFormField<String>(
+                  value: typeId,
+                  items: [
+                    for (final t in types)
+                      DropdownMenuItem(value: t.id, child: Text(t.name, style: const TextStyle(fontFamily: 'Cairo'))),
+                  ],
+                  onChanged: (v) => setSheet(() => typeId = v ?? typeId),
+                  decoration: const InputDecoration(hintText: 'اختر النوع'),
+                ),
+                const SizedBox(height: 14),
+                const FieldLabel('اليوم'),
+                DayStrip(selected: day, durationMin: 20, onPick: (d) => setSheet(() => day = d)),
+                const SizedBox(height: 18),
+                PrimaryButton(
+                  label: 'إضافة للانتظار',
+                  onTap: () async {
+                    final name = nameCtrl.text.trim();
+                    final phone = phoneCtrl.text.trim();
+                    if (name.isEmpty || phone.isEmpty) {
+                      showToast(ctx, 'اكتب الاسم والموبايل');
+                      return;
+                    }
+                    final type = types.firstWhere((t) => t.id == typeId);
+                    await repo.addToWaitlist(name: name, phone: phone, type: type, day: day);
+                    if (!ctx.mounted) return;
+                    Navigator.pop(ctx);
+                    showToast(context, 'اتضافت لقائمة الانتظار');
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _body(BuildContext context) {
     final repo = App.repo;
     final stats = repo.doctorStats;
     final requests = repo.pendingRequests;
-    final waits = repo.waitlist;
+    // The waiting list is read day by day, in the order the desk set.
+    final waits = [...repo.waitlist]..sort((x, y) {
+        final d = x.day.compareTo(y.day);
+        return d != 0 ? d : (x.queuePos ?? 0).compareTo(y.queuePos ?? 0);
+      });
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -456,16 +535,93 @@ class _DoctorRequestsPageState extends State<DoctorRequestsPage> {
             _RequestCard(key: ValueKey('req-${b.id}'), booking: b),
             const SizedBox(height: 12),
           ],
-        if (waits.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Text('قائمة الانتظار', style: Txt.h3),
-          const SizedBox(height: 10),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(child: Text('قائمة الانتظار', style: Txt.h3)),
+            GhostButton(
+              label: 'إضافة للانتظار',
+              icon: Icons.person_add_alt_1_rounded,
+              height: 40,
+              onTap: () => _addToWaitlist(context),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text('اللي تيجي من غير موعد تتضاف هنا في ثانية، وتاخد دورها بالوصول.', style: Txt.tiny),
+        const SizedBox(height: 10),
+        if (waits.isEmpty)
+          Text('مفيش حد في الانتظار دلوقتي.', style: Txt.small)
+        else
           for (final b in waits) ...[
             _RequestCard(key: ValueKey('wait-${b.id}'), booking: b, waitlist: true),
             const SizedBox(height: 12),
           ],
-        ],
       ],
+    );
+  }
+}
+
+/// Tomorrow's appointments, the ones the desk reminds the day before.
+///
+/// Each row opens the reminder message on WhatsApp, written out and ready; the
+/// send goes to the clinic's own WhatsApp Business.
+class _TomorrowStrip extends StatelessWidget {
+  const _TomorrowStrip({required this.bookings});
+  final List<Booking> bookings;
+
+  @override
+  Widget build(BuildContext context) {
+    return CardBox(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.notifications_active_outlined, size: 18, color: Pal.green),
+              const SizedBox(width: 8),
+              Expanded(child: Text('تذكير بكرة: ${arNum(bookings.length)} مواعيد', style: Txt.h3)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text('الرسالة تفتح على واتساب العيادة جاهزة - راجعها وابعت.', style: Txt.tiny),
+          const SizedBox(height: 8),
+          for (final b in bookings)
+            InkWell(
+              onTap: () => _open(context, b),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Text(timeLabel(b.time), style: Txt.tiny),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(b.patientName,
+                          style: const TextStyle(fontFamily: 'Cairo', fontSize: 13.5, color: Pal.ink)),
+                    ),
+                    const Icon(Icons.chat_outlined, size: 16, color: Pal.green),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _open(BuildContext context, Booking b) {
+    final repo = App.repo;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WhatsAppPreviewPage(
+          phone: b.patientPhone,
+          message: repo.reminderMessage(b, repo.clinic),
+          booking: b,
+          subtitle: 'تذكير بموعد بكرة',
+        ),
+      ),
     );
   }
 }
@@ -523,7 +679,9 @@ class _RequestCard extends StatelessWidget {
                 Text(
                   isReschedule && b.proposedDay.isNotEmpty
                       ? '${dayLabel(parseDay(b.proposedDay))} - ${timeLabel(b.proposedTime)}'
-                      : (waitlist ? '${dayLabel(d)} - قائمة انتظار' : '${dayLabel(d)} - ${timeLabel(b.time)}'),
+                      : (waitlist
+                          ? '${dayLabel(d)} - قائمة انتظار${b.proposedTime.isEmpty ? '' : ' - اتعرض عليها ${timeLabel(b.proposedTime)}'}'
+                          : '${dayLabel(d)} - ${timeLabel(b.time)}'),
                   style: const TextStyle(fontFamily: 'Cairo', fontSize: 13.5, color: Pal.ink),
                 ),
                 const Spacer(),
@@ -536,38 +694,84 @@ class _RequestCard extends StatelessWidget {
             Text('ملاحظة المريض: ${b.note}', style: Txt.tiny),
           ],
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: PrimaryButton(
-                  label: isReschedule ? 'قبول التعديل' : 'قبول',
-                  height: 44,
-                  icon: Icons.check_rounded,
-                  onTap: () => _accept(context, b),
+          if (waitlist) ...[
+            // Nobody is booked from a waiting list automatically: the desk books
+            // her into a slot, or offers one on WhatsApp and waits for her word.
+            Row(
+              children: [
+                Expanded(
+                  child: PrimaryButton(
+                    label: 'احجزيها في أول موعد فاضي',
+                    height: 44,
+                    icon: Icons.event_available_rounded,
+                    onTap: () => _bookFirst(context, b),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: GhostButton(
-                  label: 'رفض',
-                  color: Pal.red,
-                  height: 44,
-                  onTap: () => _decline(context, b),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: () => _offer(context, b),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(color: Pal.greenSoft, borderRadius: BorderRadius.circular(12)),
+                    child: const Icon(Icons.schedule_rounded, color: Pal.green, size: 20),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              InkWell(
-                onTap: () => _whatsapp(context, b),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(color: Pal.greenSoft, borderRadius: BorderRadius.circular(12)),
-                  child: const Icon(Icons.chat_outlined, color: Pal.green, size: 20),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: () => _whatsapp(context, b),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(color: Pal.greenSoft, borderRadius: BorderRadius.circular(12)),
+                    child: const Icon(Icons.chat_outlined, color: Pal.green, size: 20),
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                GhostButton(label: 'تقديم', icon: Icons.arrow_upward_rounded, height: 40, onTap: () => _move(context, b, true)),
+                const SizedBox(width: 8),
+                GhostButton(label: 'تأخير', icon: Icons.arrow_downward_rounded, height: 40, onTap: () => _move(context, b, false)),
+              ],
+            ),
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: PrimaryButton(
+                    label: isReschedule ? 'قبول التعديل' : 'قبول',
+                    height: 44,
+                    icon: Icons.check_rounded,
+                    onTap: () => _accept(context, b),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: GhostButton(
+                    label: 'رفض',
+                    color: Pal.red,
+                    height: 44,
+                    onTap: () => _decline(context, b),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: () => _whatsapp(context, b),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(color: Pal.greenSoft, borderRadius: BorderRadius.circular(12)),
+                    child: const Icon(Icons.chat_outlined, color: Pal.green, size: 20),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -652,6 +856,103 @@ class _RequestCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Books a waiting woman into the first free slot of her day and offers the
+  /// confirmation message in one go.
+  Future<void> _bookFirst(BuildContext context, Booking b) async {
+    final repo = App.repo;
+    final err = await repo.bookFromWaitlist(b);
+    if (!context.mounted) return;
+    if (err != null) {
+      showToast(context, err);
+      return;
+    }
+    final fresh = repo.bookings.where((x) => x.id == b.id).toList();
+    final booked = fresh.isEmpty ? b : fresh.first;
+    showToast(context, 'اتحجزت ${timeLabel(booked.time)} - ${booked.ref}');
+    final send = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('تم الحجز', style: Txt.h3),
+        content: Text('${booked.patientName} اتحجزت ${dayLabel(parseDay(booked.day))} الساعة ${timeLabel(booked.time)}. نبعت لها رسالة التأكيد على واتساب؟',
+            style: Txt.body),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لاحقاً', style: TextStyle(fontFamily: 'Cairo', color: Pal.muted))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('واتساب', style: TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w700))),
+        ],
+      ),
+    );
+    if (send != true || !context.mounted) return;
+    _whatsapp(context, booked);
+  }
+
+  /// Offers one free slot of her day to a woman on the waiting list.
+  Future<void> _offer(BuildContext context, Booking b) async {
+    final repo = App.repo;
+    final slots = repo.slotsFor(b.day, b.durationMin);
+    if (slots.isEmpty) {
+      showToast(context, 'مفيش موعد فاضي ${dayLabel(parseDay(b.day))}');
+      return;
+    }
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('عرض موعد على ${b.patientName}', style: Txt.h3),
+              const SizedBox(height: 4),
+              Text(dayLabel(parseDay(b.day)), style: Txt.tiny),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final slot in slots)
+                    OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx, slot),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Pal.green),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: Text(timeLabel(slot), style: const TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w700)),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || !context.mounted) return;
+    await repo.offerSlotTo(b, b.day, picked);
+    if (!context.mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WhatsAppPreviewPage(
+          phone: b.patientPhone,
+          message: repo.waitlistOfferMessage(b, b.day, picked, repo.clinic),
+          booking: b,
+          subtitle: 'عرض موعد فاضي',
+        ),
+      ),
+    );
+  }
+
+  /// The desk orders the waiting list itself; the order survives a refresh.
+  Future<void> _move(BuildContext context, Booking b, bool up) async {
+    final moved = await App.repo.moveInWaitlist(b, up: up);
+    if (!context.mounted) return;
+    showToast(context, moved ? 'تم الترتيب' : 'هي في أول القائمة أو آخرها');
   }
 }
 
@@ -878,6 +1179,13 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
       final ra = sa == stInRoom ? 0 : 1;
       final rb = sb == stInRoom ? 0 : 1;
       if (ra != rb) return ra.compareTo(rb);
+      // The booked patients keep their appointment order - coming early does
+      // not move anyone up. A woman with no appointment queues behind them, in
+      // the order the desk recorded her attendance.
+      final wa = a.time.isEmpty;
+      final wb = b.time.isEmpty;
+      if (wa != wb) return wa ? 1 : -1;
+      if (!wa) return a.time.compareTo(b.time);
       final pa = a.queuePos;
       final pb = b.queuePos;
       if (pa != null && pb != null && pa != pb) return pa.compareTo(pb);
@@ -959,8 +1267,51 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
     // Opening the screen is the moment to ask what changed elsewhere: a booking
     // made from her phone should be here without anyone tapping refresh.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && App.repo.syncEnabled) App.repo.syncNow(silent: true);
+      if (!mounted) return;
+      if (App.repo.syncEnabled) App.repo.syncNow(silent: true);
+      // The ten-minute alerts for today go back on this phone every time the
+      // desk opens the agenda, so a missed or wiped schedule repairs itself.
+      App.repo.refreshDeskAlerts();
     });
+  }
+
+  /// A slot just came free: the first woman on that day's waiting list is
+  /// offered it on WhatsApp. Nothing is booked until she answers.
+  Future<void> _offerFreedSlot(BuildContext context, Booking freed) async {
+    final repo = App.repo;
+    if (freed.time.isEmpty) return;
+    final waiting = repo.waitlistOn(freed.day);
+    if (waiting.isEmpty) return;
+    final first = waiting.first;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('الموعد فضي', style: Txt.h3),
+        content: Text(
+            '${timeLabel(freed.time)} بقى فاضي. نعرضه على ${first.patientName} - أول واحدة في قائمة الانتظار؟',
+            style: Txt.body),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('بعدين', style: TextStyle(fontFamily: 'Cairo', color: Pal.muted))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ابعت لها', style: TextStyle(fontFamily: 'Cairo', color: Pal.green, fontWeight: FontWeight.w700))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await repo.offerSlotTo(first, freed.day, freed.time);
+    if (!context.mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WhatsAppPreviewPage(
+          phone: first.patientPhone,
+          message: repo.waitlistOfferMessage(first, freed.day, freed.time, repo.clinic),
+          booking: first,
+          subtitle: 'عرض موعد فاضي',
+        ),
+      ),
+    );
   }
 
   @override
@@ -1002,6 +1353,10 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
             setState(() => _day = d);
             if (App.repo.syncEnabled) App.repo.syncNow(silent: true);
           }),
+        if (repo.tomorrowBookings.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _TomorrowStrip(bookings: repo.tomorrowBookings),
+        ],
         const SizedBox(height: 16),
         Row(
           children: [
@@ -1175,6 +1530,15 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                     ),
                     const SizedBox(width: 8),
                   ],
+                  if (repo.isLate(b)) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(color: Pal.creamDeep, borderRadius: BorderRadius.circular(8)),
+                      child: const Text('متأخرة',
+                          style: TextStyle(fontFamily: 'Cairo', fontSize: 11, fontWeight: FontWeight.w700, color: Pal.red)),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   StatusChip(status: _pending[b.id] ?? b.status, small: true),
                   const SizedBox(width: 8),
                   PopupMenuButton<String>(
@@ -1220,6 +1584,8 @@ class _DoctorAgendaPageState extends State<DoctorAgendaPage> {
                             title: 'إلغاء الموعد', body: 'سيصل إشعار للمريض بإلغاء الموعد.', yes: 'إلغاء الموعد');
                         if (!ok) return;
                         await repo.cancelBooking(b, byDoctor: true);
+                        if (!context.mounted) return;
+                        await _offerFreedSlot(context, b);
                       }
                     },
                     itemBuilder: (_) => [

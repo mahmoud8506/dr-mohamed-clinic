@@ -136,6 +136,36 @@ class ClinicNotifications {
     }
   }
 
+  /// Ten minutes past her appointment, the desk is told she has not arrived.
+  ///
+  /// It is put on the desk's own phone when the booking is confirmed, and taken
+  /// off the moment she is marked as arrived, in the room, done or cancelled.
+  /// Nothing runs in the background: Android fires it, and if the phone is off
+  /// at that minute the red «متأخرة» on her card is the fallback.
+  static Future<void> scheduleLate(Booking b, ClinicInfo c) async {
+    if (kIsWeb || !_ready) return;
+    if (b.day.isEmpty || b.time.isEmpty) return;
+    try {
+      final d = parseDay(b.day);
+      final m = minutesOf(b.time);
+      final at = tz.TZDateTime(tz.local, d.year, d.month, d.day, m ~/ 60, m % 60)
+          .add(const Duration(minutes: 10));
+      if (!at.isAfter(tz.TZDateTime.now(tz.local))) return;
+      await _plugin.zonedSchedule(
+        _base(b.id) + 2,
+        'موعد متأخر',
+        '${b.patientName} - ${timeLabel(b.time)} ما وصلتش: سجّلي وصولها أو ألغي الموعد',
+        at,
+        _details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+        payload: b.id,
+      );
+    } catch (e) {
+      debugPrint('could not schedule the late alert: $e');
+    }
+  }
+
   /// The backup reminder the backup screen promises: a notification at the
   /// chosen time, daily, weekly or monthly, that opens the backup screen.
   static Future<void> scheduleBackup(String freq, String time) async {
@@ -178,6 +208,7 @@ class ClinicNotifications {
       final base = _base(b.id);
       await _plugin.cancel(base);
       await _plugin.cancel(base + 1);
+      await _plugin.cancel(base + 2);
     } catch (e) {
       debugPrint('could not cancel reminder: $e');
     }

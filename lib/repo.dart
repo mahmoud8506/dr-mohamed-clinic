@@ -101,6 +101,10 @@ class AppRepo extends ChangeNotifier {
 
   /// 'doctor' or 'secretary' once someone signed in to the clinic side.
   String staffRole = 'doctor';
+
+  /// The name of the person signed in, when the clinic gave one, so the change
+  /// log says who did it and not only which role.
+  String staffName = '';
   List<StaffUser> staff = [];
 
   /// Backup preference: 'off', 'daily', 'weekly' or 'monthly', plus the time he
@@ -603,6 +607,158 @@ class AppRepo extends ChangeNotifier {
 
   List<Booking> get waitlist => bookings.where((b) => b.status == stWaitlist).toList();
 
+  /// One day's waiting list, in the order the desk put it in.
+  ///
+  /// A woman who turns up without an appointment is added here in one tap; the
+  /// list is the desk's to order, so the order lives in queue_pos and only the
+  /// join time breaks a tie.
+  List<Booking> waitlistOn(String day) {
+    final list = bookings.where((b) => b.status == stWaitlist && b.day == day).toList()
+      ..sort((a, b) {
+        final qa = a.queuePos ?? 0;
+        final qb = b.queuePos ?? 0;
+        if (qa != qb) return qa.compareTo(qb);
+        return a.createdAt.compareTo(b.createdAt);
+      });
+    return list;
+  }
+
+  /// The desk adds a woman to a day's waiting list - the walk-in who finds no
+  /// slot, or one who phoned and the day was full.
+  Future<Booking> addToWaitlist({
+    required String name,
+    required String phone,
+    required VisitType type,
+    required String day,
+    String note = '',
+  }) async {
+    final b = await createBooking(
+      name: name,
+      phone: phone,
+      type: type,
+      day: day,
+      time: '',
+      note: note,
+      waitlist: true,
+      asGuest: false,
+      allowDuplicate: true,
+    );
+    await _db.update('bookings', {'queue_pos': waitlistOn(day).length + 1, 'updated_at': nowIso()},
+        where: 'id = ?', whereArgs: [b.id]);
+    await _reloadBookings();
+    return bookings.firstWhere((x) => x.id == b.id, orElse: () => b);
+  }
+
+  /// Moves one woman up or down the day's waiting list.
+  Future<bool> moveInWaitlist(Booking b, {required bool up}) async {
+    final list = waitlistOn(b.day);
+    final i = list.indexWhere((x) => x.id == b.id);
+    if (i < 0) return false;
+    final j = up ? i - 1 : i + 1;
+    if (j < 0 || j >= list.length) return false;
+    final order = [...list];
+    final held = order[i];
+    order[i] = order[j];
+    order[j] = held;
+    for (var k = 0; k < order.length; k++) {
+      await _db.update('bookings', {'queue_pos': k + 1, 'updated_at': nowIso()},
+          where: 'id = ?', whereArgs: [order[k].id]);
+    }
+    await _reloadBookings();
+    return true;
+  }
+
+  /// The desk offers a slot that just came free to a woman in the list.
+  ///
+  /// Nothing is booked: the offer is written on her row (the two proposal
+  /// fields) and the log, the message goes out on WhatsApp, and the desk books
+  /// her only when she answers. No schema of its own is needed for that.
+  Future<void> offerSlotTo(Booking b, String day, String time) async {
+    await _db.update(
+      'bookings',
+      {'proposed_day': day, 'proposed_time': time, 'updated_at': nowIso()},
+      where: 'id = ?',
+      whereArgs: [b.id],
+    );
+    await _log(b, 'waitlist_offer', detail: '${dayLabel(parseDay(day))} ${timeLabel(time)}');
+    await _reloadBookings();
+  }
+
+  /// Books a waiting woman into the first free slot of her day, or the slot
+  /// named in [at]. Returns an error text, or null when she is booked.
+  Future<String?> bookFromWaitlist(Booking b, {String? at}) async {
+    final day = b.day;
+    // The cached slot list is dropped on every change, but a booking made on
+    // another device can land in between: read the day afresh here.
+    final slots = _slotsFor(day, b.durationMin);
+    final time = (at == null || at.isEmpty) ? (slots.isEmpty ? '' : slots.first) : at;
+    if (time.isEmpty) return 'مفيش موعد فاضي ${dayLabel(parseDay(day))}';
+    await _db.update(
+      'bookings',
+      {
+        'time': time,
+        'ref': _newRef(day, time),
+        'proposed_day': '',
+        'proposed_time': '',
+        'updated_at': nowIso(),
+      },
+      where: 'id = ?',
+      whereArgs: [b.id],
+    );
+    await _reloadBookings();
+    final fresh = bookings.where((x) => x.id == b.id).toList();
+    if (fresh.isEmpty) return 'مش لاقي الطلب';
+    await acceptBooking(fresh.first);
+    return null;
+  }
+
+  /// The booking that already holds this phone on this day, if any. A cancelled
+  /// or refused one does not count, so she can book again after either.
+  Booking? duplicateOn(String phone, String day, {String? ignoreId}) {
+    final key = normalizePhone(phone);
+    if (key.isEmpty || day.isEmpty) return null;
+    for (final b in bookings) {
+      if (b.id == ignoreId) continue;
+      if (b.patientPhone != key || b.day != day) continue;
+      if (b.status == stCancelled || b.status == stDeclined) continue;
+      return b;
+    }
+    return null;
+  }
+
+  /// True once ten minutes have passed on today's confirmed appointment and she
+  /// has not been marked as arrived - the same rule lateToday counts by.
+  bool isLate(Booking b) => lateToday.any((x) => x.id == b.id);
+
+  /// Puts today's ten-minute alerts back on this phone. Called when the desk
+  /// opens the agenda, so a phone that was reinstalled, or that missed the
+  /// moment, still gets them.
+  Future<void> refreshDeskAlerts() async {
+    if (!doctorIn) return;
+    final today = dayKey(DateTime.now());
+    for (final b in bookings) {
+      if (b.day != today || b.status != stAccepted) continue;
+      await ClinicNotifications.scheduleLate(b, clinic);
+    }
+  }
+
+  /// What the desk sends when a slot comes free and a woman is first in the
+  /// waiting list. Nothing is booked until she answers.
+  String waitlistOfferMessage(Booking b, String day, String time, ClinicInfo c) =>
+      'أهلاً ${b.patientName}،\n'
+      'في موعد فضي ${dayLabel(parseDay(day))} الساعة ${timeLabel(time)} في ${c.name}.\n'
+      'لو يناسبك، ردّي علينا ونحجزه لك.';
+
+  /// Tomorrow's appointments, the ones the desk reminds the day before.
+  List<Booking> get tomorrowBookings {
+    final key = dayKey(DateTime.now().add(const Duration(days: 1)));
+    final list = bookings
+        .where((b) => b.day == key && (b.status == stAccepted || b.status == stPending))
+        .toList()
+      ..sort((a, b) => a.time.compareTo(b.time));
+    return list;
+  }
+
   /// Every booking of one phone number, newest day first.
   List<Booking> bookingsForPhone(String phone) {
     final key = normalizePhone(phone);
@@ -719,7 +875,9 @@ class AppRepo extends ChangeNotifier {
 
   String get _actor {
     if (!doctorIn) return 'المريضة';
-    return staffRole == 'secretary' ? 'السكرتيرة' : 'الطبيب';
+    final role = staffRole == 'secretary' ? 'السكرتيرة' : 'الطبيب';
+    final me = staffName.trim();
+    return me.isEmpty ? role : '$role $me';
   }
 
   Future<void> _log(Booking b, String action, {String detail = ''}) async {
@@ -802,9 +960,30 @@ class AppRepo extends ChangeNotifier {
   /// Everyone physically in the clinic on a given day, in the order they will
   /// be seen. Used for the queue number, so a woman who is here always has one
   /// - whether or not her hour has come, and on any day's list.
-  List<Booking> queueOn(String day) => bookingsOn(day)
-      .where((x) => x.status == stInRoom || x.status == stArrived)
-      .toList();
+  List<Booking> queueOn(String day) {
+    final list = bookingsOn(day).where((x) => x.status == stInRoom || x.status == stArrived).toList();
+    list.sort(_queueOrder);
+    return list;
+  }
+
+  /// The order the desk expects to see, and the one the number follows.
+  ///
+  /// The booked patients come first, in the order of their appointment times -
+  /// arriving early does not move a woman up, she keeps her own slot. A woman
+  /// with no appointment queues behind them, in the order her attendance was
+  /// recorded, which is what the desk sets with «تقديم» and «تأخير».
+  static int _queueOrder(Booking a, Booking b) {
+    final wa = a.time.isEmpty;
+    final wb = b.time.isEmpty;
+    if (wa != wb) return wa ? 1 : -1;
+    if (!wa) return a.time.compareTo(b.time);
+    final pa = a.queuePos;
+    final pb = b.queuePos;
+    if (pa != null && pb != null && pa != pb) return pa.compareTo(pb);
+    if (pa != null && pb == null) return -1;
+    if (pa == null && pb != null) return 1;
+    return a.arrivedAt.compareTo(b.arrivedAt);
+  }
 
   /// The doctor moving a woman up or down among those already in the clinic.
   /// Writes an explicit order for the whole queue, so it survives a refresh,
@@ -1118,7 +1297,17 @@ class AppRepo extends ChangeNotifier {
     required String time,
     String note = '',
     bool waitlist = false,
+    /// A booking the desk makes is not the guest on this phone: it must not
+    /// become the number the app shows as «حجوزاتي» for whoever holds it.
+    bool asGuest = true,
+    /// The desk can book a second visit for the same phone on the same day when
+    /// it knows why; a patient's own booking never can.
+    bool allowDuplicate = false,
   }) async {
+    if (!allowDuplicate) {
+      final dup = duplicateOn(phone, day);
+      if (dup != null) throw DuplicateBookingException(dup);
+    }
     final b = Booking(
       id: newId('bk'),
       ref: _newRef(day, waitlist ? '' : time),
@@ -1136,8 +1325,10 @@ class AppRepo extends ChangeNotifier {
       createdAt: nowIso(),
     );
     await _db.insert('bookings', b.toRow(), conflictAlgorithm: ConflictAlgorithm.replace);
-    guestPhone = b.patientPhone;
-    await _setSetting('guest_phone', b.patientPhone);
+    if (asGuest) {
+      guestPhone = b.patientPhone;
+      await _setSetting('guest_phone', b.patientPhone);
+    }
     await _addNotification(
       audience: 'doctor',
       phone: '',
@@ -1232,6 +1423,9 @@ class AppRepo extends ChangeNotifier {
         body: 'تم حجز موعد ${dayLabel(parseDay(o.day))} الساعة ${timeLabel(o.time)} لمريض آخر. يمكنك اختيار موعد آخر.',
       );
     }
+    // The desk's phone gets the ten-minute alert for this appointment.
+    await ClinicNotifications.scheduleFor(b, clinic);
+    await ClinicNotifications.scheduleLate(b, clinic);
     await _reloadBookings();
   }
 
@@ -1513,9 +1707,10 @@ class AppRepo extends ChangeNotifier {
     await _db.update('bookings',
         {'status': stArrived, 'arrived_at': at, 'updated_at': nowIso()},
         where: 'id = ?', whereArgs: [b.id]);
-    if (late) {
-      // She missed her slot: she joins at the end of the queue, behind every
-      // woman who did come on time, whatever her booked hour was.
+    // A booked woman keeps her appointment place whatever time she arrives; a
+    // woman with no appointment takes the next place behind them, in the order
+    // the desk records attendance.
+    if (b.time.isEmpty) {
       await _db.update('bookings', {'queue_pos': await _endOfQueuePos()},
           where: 'id = ?', whereArgs: [b.id]);
     }
@@ -1829,6 +2024,10 @@ class AppRepo extends ChangeNotifier {
       if (online == null) {
         doctorIn = true;
         staffRole = onlineRole;
+        // The server answers with the role; the name comes from the clinic's
+        // own staff list, which is synced, so the log can say who it was.
+        final known = staff.where((x) => x.username.toLowerCase() == username.trim().toLowerCase()).toList();
+        staffName = known.isEmpty ? '' : known.first.name;
         signedOut = false;
         await _setSetting('doctor_session', onlineRole);
         notifyListeners();
@@ -1870,6 +2069,7 @@ class AppRepo extends ChangeNotifier {
     }
     doctorIn = true;
     staffRole = person.role == 'doctor' ? 'doctor' : 'secretary';
+    staffName = person.name;
     signedOut = false;
     await _setSetting('doctor_session', staffRole);
     notifyListeners();
@@ -2162,6 +2362,9 @@ class AppRepo extends ChangeNotifier {
     _dayCache.clear();
     _queueIndexCache.clear();
     _patientsCache = null;
+    // A free slot is only free until someone books it: the cached day must go
+    // with every change, or «أول موعد فاضي» offers a time that is taken.
+    _slotsCache.clear();
   }
 
   @override
@@ -2617,6 +2820,7 @@ class AppRepo extends ChangeNotifier {
     // breath, but never held longer than a blink so exit feels immediate.
     doctorIn = false;
     staffRole = 'doctor';
+    staffName = '';
     signedOut = true;
     notifyListeners();
     await Future.any<void>([
@@ -2779,4 +2983,15 @@ class ImportResult {
   final int visits;
 
   bool get ok => error == null;
+}
+
+/// Thrown when the same phone already holds a booking that day. The screens
+/// catch it and say which booking it is, so she is not told «خطأ» for a booking
+/// she made a minute ago.
+class DuplicateBookingException implements Exception {
+  DuplicateBookingException(this.existing);
+  final Booking existing;
+
+  @override
+  String toString() => 'لها حجز بالفعل ${dayLabel(parseDay(existing.day))} الساعة ${timeLabel(existing.time)}';
 }
